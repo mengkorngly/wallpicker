@@ -67,16 +67,3 @@ impl WallpaperId {
         &self.0
     }
 }
-
-#[cfg(test)]
-mod test {
-    use crate::wallpaper::model::WallpaperId;
-    use std::path::PathBuf;
-
-    #[test]
-    fn as_path() {
-        let wp_id = WallpaperId(PathBuf::new());
-        println!("{:?}", wp_id);
-        assert_eq!(1, 1);
-    }
-}

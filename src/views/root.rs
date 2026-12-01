@@ -1,6 +1,6 @@
 use gpui::{
     App, Context, FocusHandle, Focusable, IntoElement, Render, Styled, Window, actions, div, hsla,
-    prelude::*, px, rgb,
+    img, prelude::*, px,
 };
 
 actions!(picker, [Dismiss]);
@@ -39,11 +39,14 @@ impl Render for RootView {
                 cx.quit();
             })
             .child(
-                div()
+                img("~/Pictures/wallpapers/wallpaper.jpg")
+                    .id("wp-id")
                     .w(px(680.))
                     .h(px(425.))
-                    .rounded(px(14.))
-                    .bg(rgb(0x2196F3)),
+                    .rounded(px(14.)) // .bg(rgb(0x2196F3)),
+                    .border(px(0.5))
+                    .border_color(hsla(1.0, 1.0, 1.0, 1.5))
+                    .with_loading(|| div().child("Loading...").into_any_element()),
             )
     }
 }

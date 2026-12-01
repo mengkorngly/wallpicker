@@ -13,6 +13,9 @@ watch: ## Run in watch mode with bacon
 watch-debug: ## Run debug in watch mode with bacon
 	RUST_BACKTRACE=1 bacon --watch run
 
+release:
+	cargo build --release
+
 test: ## Run the tests
 	cargo test
 
