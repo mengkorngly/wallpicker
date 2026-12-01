@@ -6,3 +6,6 @@ description = "wallpaper picker"
 
 [dependencies]
 gpui = "=0.2.2"
+
+[dev-dependencies]
+tempfile = "3.27.0"

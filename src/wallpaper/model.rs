@@ -3,6 +3,21 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
+pub struct WallpaperId(PathBuf);
+
+impl WallpaperId {
+    pub fn new(path: impl AsRef<Path>) -> io::Result<Self> {
+        let path = Wallpaper::expand_tilde(path.as_ref())?;
+        let path = std::fs::canonicalize(path)?;
+        Ok(Self(path))
+    }
+
+    pub fn as_path(&self) -> &Path {
+        &self.0
+    }
+}
+
 #[derive(Debug)]
 pub struct Wallpaper {
     pub id: WallpaperId,
@@ -50,20 +65,5 @@ impl Wallpaper {
 impl PartialEq for Wallpaper {
     fn eq(&self, other: &Self) -> bool {
         self.name == other.name
-    }
-}
-
-#[derive(Debug, Hash)]
-pub struct WallpaperId(PathBuf);
-
-impl WallpaperId {
-    pub fn new(path: impl AsRef<Path>) -> io::Result<Self> {
-        let path = Wallpaper::expand_tilde(path.as_ref())?;
-        let path = std::fs::canonicalize(path)?;
-        Ok(Self(path))
-    }
-
-    pub fn as_path(&self) -> &Path {
-        &self.0
     }
 }
