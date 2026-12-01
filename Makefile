@@ -19,5 +19,10 @@ release:
 test: ## Run the tests
 	cargo test
 
+ci: ## Run the same checks as CI
+	cargo fmt --all -- --check
+	cargo clippy --all-targets --all-features -- -D warnings
+	cargo test --all-features
+
 clean: ## Clean up built cache
 	cargo clean
