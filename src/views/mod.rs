@@ -1,3 +1,4 @@
+pub mod carousel;
 pub mod root;
 
 use std::io;

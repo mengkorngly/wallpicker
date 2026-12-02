@@ -30,7 +30,6 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<Wallpaper> {
             };
 
             if !canon.is_file() || !has_image_ext(&canon) {
-                dbg!(&entry.path());
                 continue;
             }
 
