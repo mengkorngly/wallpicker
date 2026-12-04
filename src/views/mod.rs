@@ -20,7 +20,18 @@ pub fn run() -> io::Result<()> {
 
         cx.set_global(AppState {});
 
-        cx.bind_keys([KeyBinding::new("escape", Dismiss, None)]);
+        cx.bind_keys([
+            // Quit
+            KeyBinding::new("escape", Dismiss, None),
+            KeyBinding::new("q", Dismiss, None),
+            // Navigations
+            KeyBinding::new("left", Prev, None),
+            KeyBinding::new("h", Prev, None),
+            KeyBinding::new("right", Next, None),
+            KeyBinding::new("l", Next, None),
+            // Enter
+            KeyBinding::new("enter", Enter, None),
+        ]);
 
         cx.open_window(
             WindowOptions {
