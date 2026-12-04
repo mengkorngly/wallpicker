@@ -6,6 +6,7 @@ use gpui::{
 };
 
 use crate::{
+    platform::set_wallpaper,
     views::carousel::Slot,
     wallpaper::{
         model::Wallpaper,
@@ -14,7 +15,7 @@ use crate::{
     },
 };
 
-actions!(picker, [Dismiss]);
+actions!(picker, [Dismiss, Prev, Next, Enter]);
 
 pub struct RootView {
     focus_handle: FocusHandle,
@@ -86,16 +87,62 @@ impl RootView {
             selected: 0,
         }
     }
-}
 
-impl Focusable for RootView {
-    fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus_handle.clone()
+    fn prev(&mut self, _: &Prev, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.wallpapers.is_empty() || self.selected == 0 {
+            return;
+        }
+
+        self.selected -= 1;
+
+        assert!(self.selected < self.wallpapers.len());
+
+        cx.notify();
+    }
+
+    fn next(&mut self, _: &Next, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.wallpapers.is_empty() || self.selected == self.wallpapers.len() - 1 {
+            return;
+        }
+
+        self.selected += 1;
+
+        assert!(self.selected < self.wallpapers.len());
+
+        cx.notify();
+    }
+
+    fn enter(&mut self, _: &Enter, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.wallpapers.is_empty() {
+            return;
+        }
+
+        assert!(self.selected < self.wallpapers.len());
+
+        let path = self.wallpapers[self.selected].path.clone();
+
+        cx.spawn(async move |_this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move { set_wallpaper(&path) })
+                .await;
+
+            if let Err(e) = result {
+                eprintln!("Could not set wallpaper: {e}");
+            }
+
+            cx.update(|cx| cx.quit()).ok();
+        })
+        .detach();
+    }
+
+    fn dismiss(&mut self, _: &Dismiss, _window: &mut Window, cx: &mut Context<Self>) {
+        cx.quit();
     }
 }
 
 impl Render for RootView {
-    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let view_port = window.viewport_size();
         let vw = f32::from(view_port.width);
         let vh = f32::from(view_port.height);
@@ -151,9 +198,16 @@ impl Render for RootView {
             .relative()
             // events
             .track_focus(&self.focus_handle)
-            .on_action(|_: &Dismiss, _window, cx| {
-                cx.quit();
-            })
+            .on_action(cx.listener(Self::dismiss))
+            .on_action(cx.listener(Self::prev))
+            .on_action(cx.listener(Self::next))
+            .on_action(cx.listener(Self::enter))
             .children(slides)
+    }
+}
+
+impl Focusable for RootView {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
     }
 }
