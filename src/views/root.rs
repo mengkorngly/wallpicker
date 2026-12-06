@@ -22,6 +22,7 @@ pub struct RootView {
     wallpapers: Vec<Wallpaper>,
     thumbs: Vec<Option<PathBuf>>,
     selected: usize,
+    offsets: Vec<isize>,
 }
 
 impl RootView {
@@ -29,7 +30,10 @@ impl RootView {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window);
 
-        let dirs = [PathBuf::from("/Users/mengkorngly/Pictures/wallpapers")];
+        let dirs = [
+            PathBuf::from("/Users/mengkorngly/Pictures/wallpapers/vyrx-dev/gruvbox"),
+            PathBuf::from("/Users/mengkorngly/Pictures/wallpapers/vyrx-dev/others"),
+        ];
         let cache_dir = std::env::home_dir()
             .unwrap()
             .join("Library/Caches/wallpicker");
@@ -66,10 +70,9 @@ impl RootView {
                     .update(cx, |view, cx| {
                         match thumb {
                             Ok(path) => view.thumbs[i] = Some(path),
-                            Err(e) => {
-                                eprintln!("Thumbnail {}: {e}", src.display())
-                            }
+                            Err(e) => eprintln!("Thumbnail {}: {e}", src.display()),
                         }
+
                         cx.notify();
                     })
                     .is_err()
@@ -85,6 +88,7 @@ impl RootView {
             wallpapers: vec![],
             thumbs: vec![],
             selected: 0,
+            offsets: Slot::draw_offset_order(),
         }
     }
 
@@ -122,12 +126,11 @@ impl RootView {
         let path = self.wallpapers[self.selected].path.clone();
 
         cx.spawn(async move |_this, cx| {
-            let result = cx
+            if let Err(e) = cx
                 .background_executor()
                 .spawn(async move { set_wallpaper(&path) })
-                .await;
-
-            if let Err(e) = result {
+                .await
+            {
                 eprintln!("Could not set wallpaper: {e}");
             }
 
@@ -143,16 +146,15 @@ impl RootView {
 
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        assert_eq!(self.thumbs.len(), self.wallpapers.len());
+
         let view_port = window.viewport_size();
         let vw = f32::from(view_port.width);
         let vh = f32::from(view_port.height);
 
         let mut slides = Vec::new();
 
-        let mut offsets: Vec<isize> = (-Slot::MAX_OFFSET..=Slot::MAX_OFFSET).collect();
-        offsets.sort_by_key(|o| std::cmp::Reverse(o.abs()));
-
-        for offset in offsets {
+        for &offset in &self.offsets {
             let index = self.selected as isize + offset;
 
             if index < 0 || index >= self.wallpapers.len() as isize {
@@ -193,9 +195,9 @@ impl Render for RootView {
 
         div()
             // styling
-            .bg(hsla(0.0, 0.0, 0.0, 0.5))
-            .size_full()
             .relative()
+            .size_full()
+            .bg(hsla(0.0, 0.0, 0.0, 0.35))
             // events
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::dismiss))

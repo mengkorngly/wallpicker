@@ -28,27 +28,15 @@ fn slide_size() {
 }
 
 #[test]
-fn backdrop_size() {
-    let src = tempdir().unwrap();
-    let cache = tempdir().unwrap();
-    let wp = wallpaper_with(src.path(), 3000, 2000);
-    let out = ensure_thumbnail(&wp, ThumbSize::Backdrop, cache.path()).unwrap();
-
-    let (w, h) = image::image_dimensions(&out).unwrap();
-
-    assert_eq!(w.max(h), 64);
-}
-
-#[test]
 fn cache_hit() {
     let src = tempdir().unwrap();
     let cache = tempdir().unwrap();
     let wp = wallpaper_with(src.path(), 3000, 2000);
 
-    let first = ensure_thumbnail(&wp, ThumbSize::Backdrop, cache.path()).unwrap();
+    let first = ensure_thumbnail(&wp, ThumbSize::Slide, cache.path()).unwrap();
     let before = fs::metadata(&first).unwrap().modified().unwrap();
 
-    let second = ensure_thumbnail(&wp, ThumbSize::Backdrop, cache.path()).unwrap();
+    let second = ensure_thumbnail(&wp, ThumbSize::Slide, cache.path()).unwrap();
     let after = fs::metadata(&second).unwrap().modified().unwrap();
 
     assert_eq!(first, second);
@@ -61,10 +49,10 @@ fn source_changed() {
     let cache = tempdir().unwrap();
 
     let wp = wallpaper_with(src.path(), 3000, 2000);
-    let first = ensure_thumbnail(&wp, ThumbSize::Backdrop, cache.path()).unwrap();
+    let first = ensure_thumbnail(&wp, ThumbSize::Slide, cache.path()).unwrap();
 
     let wp2 = wallpaper_with(src.path(), 2000, 1000);
-    let second = ensure_thumbnail(&wp2, ThumbSize::Backdrop, cache.path()).unwrap();
+    let second = ensure_thumbnail(&wp2, ThumbSize::Slide, cache.path()).unwrap();
 
     assert_ne!(first, second);
     assert!(first.exists() && second.exists());
@@ -80,6 +68,6 @@ fn bad_input() {
 
     let wp = scan(&[src.path().into()]).remove(0);
 
-    assert!(ensure_thumbnail(&wp, ThumbSize::Backdrop, cache.path()).is_err());
+    assert!(ensure_thumbnail(&wp, ThumbSize::Slide, cache.path()).is_err());
     assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 0);
 }

@@ -11,20 +11,17 @@ static COUNT: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThumbSize {
     Slide,
-    Backdrop,
 }
 
 impl ThumbSize {
     pub fn max_px(self) -> u32 {
         match self {
             Self::Slide => 1600,
-            Self::Backdrop => 64,
         }
     }
     pub fn tag(self) -> &'static str {
         match self {
             Self::Slide => "slide",
-            Self::Backdrop => "backdrop",
         }
     }
 }
