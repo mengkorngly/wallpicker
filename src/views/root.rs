@@ -29,7 +29,6 @@ pub struct RootView {
     selected: usize,
     pos: f32,
     glide: Option<(f32, Instant)>, // NOTE:  (pos when the glide started, start time)
-    offsets: Vec<isize>,
 }
 
 impl RootView {
@@ -98,7 +97,6 @@ impl RootView {
             selected: 0,
             pos: 0.0,
             glide: None,
-            offsets: Slot::draw_offset_order(),
         }
     }
 
@@ -189,42 +187,54 @@ impl Render for RootView {
 
         let mut slides = Vec::new();
 
-        for &offset in &self.offsets {
-            let index = self.selected as isize + offset;
+        let len = self.wallpapers.len();
 
-            if index < 0 || index >= self.wallpapers.len() as isize {
-                continue;
-            }
+        if len > 0 {
+            let max = Slot::MAX_OFFSET as f32;
 
-            let s = Slot::new(offset);
+            let lo = (self.pos - max).ceil().max(0.0) as usize;
+            let hi = (self.pos + max).floor().min((len - 1) as f32) as usize;
 
-            let (w, h, left, top) = s.compute_size(vw, vh);
+            let mut indices: Vec<usize> = (lo..=hi).collect();
 
-            match &self.thumbs[index as usize] {
-                Some(path) => slides.push(
-                    img(path.clone())
-                        .object_fit(ObjectFit::Cover)
-                        .absolute()
-                        .left(px(left))
-                        .top(px(top))
-                        .w(px(w))
-                        .h(px(h))
-                        .rounded(px(14. * s.scale))
-                        .opacity(s.opacity)
-                        .into_any_element(),
-                ),
-                None => slides.push(
-                    div()
-                        .bg(hsla(0., 0., 1., 0.06))
-                        .absolute()
-                        .left(px(left))
-                        .top(px(top))
-                        .w(px(w))
-                        .h(px(h))
-                        .rounded(px(14. * s.scale))
-                        .opacity(s.opacity)
-                        .into_any_element(),
-                ),
+            indices.sort_by(|&a, &b| {
+                let da = (a as f32 - self.pos).abs();
+                let db = (b as f32 - self.pos).abs();
+
+                db.total_cmp(&da)
+            });
+
+            for &i in &indices {
+                let s = Slot::lerp(i as f32 - self.pos);
+
+                let (w, h, left, top) = s.compute_size(vw, vh);
+
+                match &self.thumbs[i] {
+                    Some(path) => slides.push(
+                        img(path.clone())
+                            .object_fit(ObjectFit::Cover)
+                            .absolute()
+                            .left(px(left))
+                            .top(px(top))
+                            .w(px(w))
+                            .h(px(h))
+                            .rounded(px(14. * s.scale))
+                            .opacity(s.opacity)
+                            .into_any_element(),
+                    ),
+                    None => slides.push(
+                        div()
+                            .bg(hsla(0., 0., 1., 0.06))
+                            .absolute()
+                            .left(px(left))
+                            .top(px(top))
+                            .w(px(w))
+                            .h(px(h))
+                            .rounded(px(14. * s.scale))
+                            .opacity(s.opacity)
+                            .into_any_element(),
+                    ),
+                }
             }
         }
 
