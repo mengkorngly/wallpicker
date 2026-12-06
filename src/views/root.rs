@@ -1,8 +1,11 @@
-use std::path::PathBuf;
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use gpui::{
     App, Context, FocusHandle, Focusable, IntoElement, ObjectFit, Render, Styled, Window, actions,
-    div, hsla, img, prelude::*, px,
+    div, ease_out_quint, hsla, img, prelude::*, px,
 };
 
 use crate::{
@@ -17,11 +20,15 @@ use crate::{
 
 actions!(picker, [Dismiss, Prev, Next, Enter]);
 
+const GLIDE: Duration = Duration::from_millis(220);
+
 pub struct RootView {
     focus_handle: FocusHandle,
     wallpapers: Vec<Wallpaper>,
     thumbs: Vec<Option<PathBuf>>,
     selected: usize,
+    pos: f32,
+    glide: Option<(f32, Instant)>, // NOTE:  (pos when the glide started, start time)
     offsets: Vec<isize>,
 }
 
@@ -49,6 +56,7 @@ impl RootView {
                     view.thumbs = vec![None; wallpapers.len()];
                     view.wallpapers = wallpapers.clone();
                     view.selected = wallpapers.len() / 2;
+                    view.pos = view.selected as f32;
 
                     cx.notify();
                 })
@@ -88,6 +96,8 @@ impl RootView {
             wallpapers: vec![],
             thumbs: vec![],
             selected: 0,
+            pos: 0.0,
+            glide: None,
             offsets: Slot::draw_offset_order(),
         }
     }
@@ -101,6 +111,8 @@ impl RootView {
 
         assert!(self.selected < self.wallpapers.len());
 
+        self.glide = Some((self.pos, Instant::now()));
+
         cx.notify();
     }
 
@@ -112,6 +124,8 @@ impl RootView {
         self.selected += 1;
 
         assert!(self.selected < self.wallpapers.len());
+
+        self.glide = Some((self.pos, Instant::now()));
 
         cx.notify();
     }
@@ -147,6 +161,27 @@ impl RootView {
 impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         assert_eq!(self.thumbs.len(), self.wallpapers.len());
+
+        if let Some((from, start)) = self.glide {
+            let t = (start.elapsed().as_secs_f32() / GLIDE.as_secs_f32()).min(1.0);
+            let target = self.selected as f32;
+
+            let ease = ease_out_quint();
+
+            self.pos = from + (target - from) * ease(t);
+
+            if t < 1. {
+                window.request_animation_frame();
+            } else {
+                self.pos = target;
+                self.glide = None;
+            }
+        }
+
+        if !self.wallpapers.is_empty() {
+            assert!(self.pos >= 0.0);
+            assert!(self.pos <= (self.wallpapers.len() - 1) as f32);
+        }
 
         let view_port = window.viewport_size();
         let vw = f32::from(view_port.width);

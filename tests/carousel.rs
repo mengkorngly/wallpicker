@@ -1,3 +1,5 @@
+use std::assert_matches;
+
 use wallpicker::views::carousel::Slot;
 
 #[test]
@@ -48,4 +50,36 @@ fn offset_for_known_slot() {
             dx: 1074.0
         }
     );
+}
+
+#[test]
+fn lerp_equal_new() {
+    for k in -2..=2 {
+        assert_eq!(Slot::lerp(k as f32), Slot::new(k));
+    }
+}
+
+#[test]
+fn lerp_scale() {
+    let sl = Slot::lerp(0.5);
+
+    assert_matches!(sl.scale, 0.7..1.0);
+}
+
+#[test]
+#[should_panic(expected = "outside")]
+fn lerp_should_panic() {
+    let _sl = Slot::lerp(2.5);
+}
+
+#[test]
+fn lerp_dx() {
+    let sl = Slot::lerp(0.5);
+    assert_matches!(sl.dx, 0.0..622.);
+    assert_eq!(sl.dx, 311.); // NOTE: 622 x 0.5
+}
+
+#[test]
+fn lerp_mirror() {
+    assert_eq!(Slot::lerp(-0.5).dx, -Slot::lerp(0.5).dx);
 }

@@ -37,6 +37,28 @@ impl Slot {
         }
     }
 
+    pub fn lerp(offset: f32) -> Self {
+        assert!(
+            offset.abs() <= Self::MAX_OFFSET as f32,
+            "offset {offset} outside ±{}",
+            Self::MAX_OFFSET
+        );
+
+        let a = offset.floor();
+        let b = offset.ceil();
+
+        let sa = Self::new(a as isize);
+        let sb = Self::new(b as isize);
+
+        let t = offset - a;
+
+        let scale = sa.scale + (sb.scale - sa.scale) * t;
+        let opacity = sa.opacity + (sb.opacity - sa.opacity) * t;
+        let dx = sa.dx + (sb.dx - sa.dx) * t;
+
+        Self { scale, opacity, dx }
+    }
+
     pub fn compute_size(self, vw: f32, vh: f32) -> (f32, f32, f32, f32) {
         let w = WIDTH * self.scale;
         let h = HEIGHT * self.scale;
