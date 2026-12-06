@@ -46,4 +46,11 @@ impl Slot {
 
         (w, h, left, top)
     }
+
+    pub fn draw_offset_order() -> Vec<isize> {
+        let mut offsets: Vec<isize> = (-Self::MAX_OFFSET..=Self::MAX_OFFSET).collect();
+        offsets.sort_by_key(|o| std::cmp::Reverse(o.abs()));
+
+        offsets
+    }
 }
