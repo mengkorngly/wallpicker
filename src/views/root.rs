@@ -11,7 +11,7 @@ use gpui::{
 
 use crate::{
     platform::set_wallpaper,
-    views::carousel::{Slot, evict},
+    views::carousel::{Slot, evict, visible_range},
     wallpaper::{
         model::Wallpaper,
         scanner::scan,
@@ -196,16 +196,14 @@ impl Render for RootView {
         let len = self.wallpapers.len();
 
         if len > 0 {
-            let max = Slot::MAX_OFFSET as f32;
+            const MAX: usize = Slot::MAX_OFFSET as usize;
 
-            let lo = (self.pos - max).ceil().max(0.0) as usize;
-            let hi = (self.pos + max).floor().min((len - 1) as f32) as usize;
+            let (lower, higher) = visible_range(self.pos, len);
 
-            // NOTE: `saturating_sub` (avoid underflow). e.g. lo = 3, lo.saturating_sub(9) => 0
-            let keep_lo = lo.saturating_sub(2);
-            let keep_hi = (hi + 2).min(len - 1);
+            let keep_lower = lower.saturating_sub(2);
+            let keep_higher = (higher + 2).min(len - 1);
 
-            let to_drop = evict(&self.loaded, keep_lo, keep_hi);
+            let to_drop = evict(&self.loaded, keep_lower, keep_higher);
 
             for i in to_drop {
                 if let Some(path) = &self.thumbs[i] {
@@ -216,9 +214,9 @@ impl Render for RootView {
                 }
                 self.loaded.remove(&i);
             }
-            assert!(self.loaded.len() <= 2 * Slot::MAX_OFFSET as usize + 5);
+            assert!(self.loaded.len() <= 2 * MAX + 5);
 
-            let mut indices: Vec<usize> = (lo..=hi).collect();
+            let mut indices: Vec<usize> = (lower..=higher).collect();
 
             indices.sort_by(|&a, &b| {
                 let da = (a as f32 - self.pos).abs();
