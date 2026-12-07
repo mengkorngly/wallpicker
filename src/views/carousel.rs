@@ -79,3 +79,22 @@ pub fn evict(loaded: &BTreeSet<usize>, keep_lo: usize, keep_hi: usize) -> Vec<us
         .filter(|&i| i < keep_lo || i > keep_hi)
         .collect()
 }
+
+pub fn visible_range(pos: f32, len: usize) -> (usize, usize) {
+    assert!(len > 0, "len {len} must be greater than zero");
+    assert!(pos >= 0.0, "pos {pos} must be positive!");
+    assert!(
+        pos <= (len - 1) as f32,
+        "pos: ({pos}) must be less than or equal to ({last_idx})",
+        last_idx = len - 1
+    );
+
+    // NOTE: `saturating_sub` (avoid underflow). e.g. lo = 3, lo.saturating_sub(9) => 0 instead of -6
+    let lower = (pos.ceil() as usize).saturating_sub(Slot::MAX_OFFSET as usize);
+    let higher = (pos.floor() as usize + Slot::MAX_OFFSET as usize).min(len - 1);
+
+    // NOTE: I promise that the `lower` will never be greater than `higher`
+    assert!(lower <= higher);
+
+    (lower, higher)
+}
