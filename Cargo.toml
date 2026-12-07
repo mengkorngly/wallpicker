@@ -7,7 +7,12 @@ description = "wallpaper picker"
 [dependencies]
 blake3 = "1.8.9"
 gpui = "=0.2.2"
+raw-window-handle = { version = "0.6.2" }
 
 [dev-dependencies]
 image = "0.25.10"
 tempfile = "3.27.0"
+
+# Platform specific dependencies
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSResponder", "NSScreen", "NSView", "NSWindow", "std"] }

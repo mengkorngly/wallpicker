@@ -5951,6 +5951,8 @@ dependencies = [
  "blake3",
  "gpui",
  "image",
+ "objc2-app-kit",
+ "raw-window-handle",
  "tempfile",
 ]
 
