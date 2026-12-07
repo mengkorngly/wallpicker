@@ -1,6 +1,6 @@
-use std::assert_matches;
+use std::{assert_matches, collections::BTreeSet};
 
-use wallpicker::views::carousel::Slot;
+use wallpicker::views::carousel::{Slot, evict};
 
 #[test]
 #[should_panic(expected = "outside")]
@@ -82,4 +82,10 @@ fn lerp_dx() {
 #[test]
 fn lerp_mirror() {
     assert_eq!(Slot::lerp(-0.5).dx, -Slot::lerp(0.5).dx);
+}
+
+#[test]
+fn some_evict() {
+    let loaded: BTreeSet<usize> = (96..=104).collect();
+    assert_eq!(evict(&loaded, 97, 105), vec![96]);
 }

@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 pub const WIDTH: f32 = 680.;
 pub const HEIGHT: f32 = 425.;
 
@@ -68,4 +70,12 @@ impl Slot {
 
         (w, h, left, top)
     }
+}
+
+pub fn evict(loaded: &BTreeSet<usize>, keep_lo: usize, keep_hi: usize) -> Vec<usize> {
+    loaded
+        .iter()
+        .copied()
+        .filter(|&i| i < keep_lo || i > keep_hi)
+        .collect()
 }

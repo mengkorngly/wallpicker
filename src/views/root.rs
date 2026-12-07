@@ -1,16 +1,17 @@
 use std::{
+    collections::BTreeSet,
     path::PathBuf,
     time::{Duration, Instant},
 };
 
 use gpui::{
-    App, Context, FocusHandle, Focusable, IntoElement, ObjectFit, Render, Styled, Window, actions,
-    div, ease_out_quint, hsla, img, prelude::*, px,
+    App, Context, Entity, FocusHandle, Focusable, IntoElement, ObjectFit, Render, Resource,
+    RetainAllImageCache, Styled, Window, actions, div, ease_out_quint, hsla, img, prelude::*, px,
 };
 
 use crate::{
     platform::set_wallpaper,
-    views::carousel::Slot,
+    views::carousel::{Slot, evict},
     wallpaper::{
         model::Wallpaper,
         scanner::scan,
@@ -28,7 +29,10 @@ pub struct RootView {
     thumbs: Vec<Option<PathBuf>>,
     selected: usize,
     pos: f32,
-    glide: Option<(f32, Instant)>, // NOTE:  (pos when the glide started, start time)
+    ///  NOTE:  (pos when the glide started, start time)
+    glide: Option<(f32, Instant)>,
+    loaded: BTreeSet<usize>,
+    image_cache: Entity<RetainAllImageCache>,
 }
 
 impl RootView {
@@ -97,6 +101,8 @@ impl RootView {
             selected: 0,
             pos: 0.0,
             glide: None,
+            loaded: BTreeSet::new(),
+            image_cache: RetainAllImageCache::new(cx),
         }
     }
 
@@ -195,6 +201,23 @@ impl Render for RootView {
             let lo = (self.pos - max).ceil().max(0.0) as usize;
             let hi = (self.pos + max).floor().min((len - 1) as f32) as usize;
 
+            // NOTE: `saturating_sub` (avoid underflow). e.g. lo = 3, lo.saturating_sub(2) => 0
+            let keep_lo = lo.saturating_sub(2);
+            let keep_hi = (hi + 2).min(len - 1);
+
+            let to_drop = evict(&self.loaded, keep_lo, keep_hi);
+
+            for i in to_drop {
+                if let Some(path) = &self.thumbs[i] {
+                    let resource = Resource::Path(path.as_path().into());
+
+                    self.image_cache
+                        .update(cx, |cache, cx| cache.remove(&resource, window, cx))
+                }
+                self.loaded.remove(&i);
+            }
+            assert!(self.loaded.len() <= 2 * Slot::MAX_OFFSET as usize + 5);
+
             let mut indices: Vec<usize> = (lo..=hi).collect();
 
             indices.sort_by(|&a, &b| {
@@ -210,18 +233,23 @@ impl Render for RootView {
                 let (w, h, left, top) = s.compute_size(vw, vh);
 
                 match &self.thumbs[i] {
-                    Some(path) => slides.push(
-                        img(path.clone())
-                            .object_fit(ObjectFit::Cover)
-                            .absolute()
-                            .left(px(left))
-                            .top(px(top))
-                            .w(px(w))
-                            .h(px(h))
-                            .rounded(px(14. * s.scale))
-                            .opacity(s.opacity)
-                            .into_any_element(),
-                    ),
+                    Some(path) => {
+                        self.loaded.insert(i);
+
+                        slides.push(
+                            img(path.clone())
+                                .image_cache(&self.image_cache)
+                                .object_fit(ObjectFit::Cover)
+                                .absolute()
+                                .left(px(left))
+                                .top(px(top))
+                                .w(px(w))
+                                .h(px(h))
+                                .rounded(px(14. * s.scale))
+                                .opacity(s.opacity)
+                                .into_any_element(),
+                        )
+                    }
                     None => slides.push(
                         div()
                             .bg(hsla(0., 0., 1., 0.06))
