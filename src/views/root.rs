@@ -201,7 +201,7 @@ impl Render for RootView {
             let lo = (self.pos - max).ceil().max(0.0) as usize;
             let hi = (self.pos + max).floor().min((len - 1) as f32) as usize;
 
-            // NOTE: `saturating_sub` (avoid underflow). e.g. lo = 3, lo.saturating_sub(2) => 0
+            // NOTE: `saturating_sub` (avoid underflow). e.g. lo = 3, lo.saturating_sub(9) => 0
             let keep_lo = lo.saturating_sub(2);
             let keep_hi = (hi + 2).min(len - 1);
 
