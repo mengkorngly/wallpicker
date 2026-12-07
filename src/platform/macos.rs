@@ -1,3 +1,5 @@
+use objc2_app_kit::{NSView, NSWindowStyleMask};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{io, path::Path, process::Command};
 
 pub fn set_wallpaper(path: &Path) -> io::Result<()> {
@@ -22,4 +24,26 @@ pub fn set_wallpaper(path: &Path) -> io::Result<()> {
         ));
     }
     Ok(())
+}
+
+pub fn cover_menu_bar(window: &gpui::Window) {
+    let handle = HasWindowHandle::window_handle(window).expect("Window handle");
+
+    let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
+        unreachable!("not an AppKit window!")
+    };
+
+    let view_ptr = appkit.ns_view.as_ptr().cast::<NSView>();
+
+    // SAFETY: gpui calls the `open_window` closure on the main thread, and
+    // `ns_view` is this window's content view, alive as long as the window.
+    let view: &NSView = unsafe { &*view_ptr };
+
+    let ns_window = view.window().expect("No NSWindow in content view");
+
+    ns_window.setStyleMask(ns_window.styleMask() & !NSWindowStyleMask::Titled);
+
+    let screen = ns_window.screen().expect("NSWindow has no screen");
+
+    ns_window.setFrame_display(screen.frame(), true);
 }

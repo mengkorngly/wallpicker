@@ -4,12 +4,12 @@ pub mod root;
 use std::io;
 
 use gpui::{
-    App, AppContext, Application, KeyBinding, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowKind, WindowOptions,
+    App, AppContext, Application, KeyBinding, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions,
 };
 pub use root::*;
 
-use crate::entities::AppState;
+use crate::{entities::AppState, platform::cover_menu_bar};
 
 pub fn run() -> io::Result<()> {
     Application::new().run(|cx: &mut App| {
@@ -44,7 +44,11 @@ pub fn run() -> io::Result<()> {
                 window_background: WindowBackgroundAppearance::Transparent,
                 ..WindowOptions::default()
             },
-            |window: &mut Window, cx: &mut App| cx.new(|cx| RootView::new(window, cx)),
+            |window, cx| {
+                cover_menu_bar(window);
+
+                cx.new(|cx| RootView::new(window, cx))
+            },
         )
         .unwrap(); // allowed to crash!
     });
