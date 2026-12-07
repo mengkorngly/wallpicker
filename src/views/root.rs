@@ -1,13 +1,17 @@
-use std::path::PathBuf;
+use std::{
+    collections::BTreeSet,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 use gpui::{
-    App, Context, FocusHandle, Focusable, IntoElement, ObjectFit, Render, Styled, Window, actions,
-    div, hsla, img, prelude::*, px,
+    App, Context, Entity, FocusHandle, Focusable, IntoElement, ObjectFit, Render, Resource,
+    RetainAllImageCache, Styled, Window, actions, div, ease_out_quint, hsla, img, prelude::*, px,
 };
 
 use crate::{
     platform::set_wallpaper,
-    views::carousel::Slot,
+    views::carousel::{Slot, evict},
     wallpaper::{
         model::Wallpaper,
         scanner::scan,
@@ -17,12 +21,18 @@ use crate::{
 
 actions!(picker, [Dismiss, Prev, Next, Enter]);
 
+const GLIDE: Duration = Duration::from_millis(220);
+
 pub struct RootView {
     focus_handle: FocusHandle,
     wallpapers: Vec<Wallpaper>,
     thumbs: Vec<Option<PathBuf>>,
     selected: usize,
-    offsets: Vec<isize>,
+    pos: f32,
+    ///  NOTE:  (pos when the glide started, start time)
+    glide: Option<(f32, Instant)>,
+    loaded: BTreeSet<usize>,
+    image_cache: Entity<RetainAllImageCache>,
 }
 
 impl RootView {
@@ -49,6 +59,7 @@ impl RootView {
                     view.thumbs = vec![None; wallpapers.len()];
                     view.wallpapers = wallpapers.clone();
                     view.selected = wallpapers.len() / 2;
+                    view.pos = view.selected as f32;
 
                     cx.notify();
                 })
@@ -88,7 +99,10 @@ impl RootView {
             wallpapers: vec![],
             thumbs: vec![],
             selected: 0,
-            offsets: Slot::draw_offset_order(),
+            pos: 0.0,
+            glide: None,
+            loaded: BTreeSet::new(),
+            image_cache: RetainAllImageCache::new(cx),
         }
     }
 
@@ -101,6 +115,8 @@ impl RootView {
 
         assert!(self.selected < self.wallpapers.len());
 
+        self.glide = Some((self.pos, Instant::now()));
+
         cx.notify();
     }
 
@@ -112,6 +128,8 @@ impl RootView {
         self.selected += 1;
 
         assert!(self.selected < self.wallpapers.len());
+
+        self.glide = Some((self.pos, Instant::now()));
 
         cx.notify();
     }
@@ -148,48 +166,103 @@ impl Render for RootView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         assert_eq!(self.thumbs.len(), self.wallpapers.len());
 
+        if let Some((from, start)) = self.glide {
+            let t = (start.elapsed().as_secs_f32() / GLIDE.as_secs_f32()).min(1.0);
+            let target = self.selected as f32;
+
+            let ease = ease_out_quint();
+
+            self.pos = from + (target - from) * ease(t);
+
+            if t < 1. {
+                window.request_animation_frame();
+            } else {
+                self.pos = target;
+                self.glide = None;
+            }
+        }
+
+        if !self.wallpapers.is_empty() {
+            assert!(self.pos >= 0.0);
+            assert!(self.pos <= (self.wallpapers.len() - 1) as f32);
+        }
+
         let view_port = window.viewport_size();
         let vw = f32::from(view_port.width);
         let vh = f32::from(view_port.height);
 
         let mut slides = Vec::new();
 
-        for &offset in &self.offsets {
-            let index = self.selected as isize + offset;
+        let len = self.wallpapers.len();
 
-            if index < 0 || index >= self.wallpapers.len() as isize {
-                continue;
+        if len > 0 {
+            let max = Slot::MAX_OFFSET as f32;
+
+            let lo = (self.pos - max).ceil().max(0.0) as usize;
+            let hi = (self.pos + max).floor().min((len - 1) as f32) as usize;
+
+            // NOTE: `saturating_sub` (avoid underflow). e.g. lo = 3, lo.saturating_sub(2) => 0
+            let keep_lo = lo.saturating_sub(2);
+            let keep_hi = (hi + 2).min(len - 1);
+
+            let to_drop = evict(&self.loaded, keep_lo, keep_hi);
+
+            for i in to_drop {
+                if let Some(path) = &self.thumbs[i] {
+                    let resource = Resource::Path(path.as_path().into());
+
+                    self.image_cache
+                        .update(cx, |cache, cx| cache.remove(&resource, window, cx))
+                }
+                self.loaded.remove(&i);
             }
+            assert!(self.loaded.len() <= 2 * Slot::MAX_OFFSET as usize + 5);
 
-            let s = Slot::new(offset);
+            let mut indices: Vec<usize> = (lo..=hi).collect();
 
-            let (w, h, left, top) = s.compute_size(vw, vh);
+            indices.sort_by(|&a, &b| {
+                let da = (a as f32 - self.pos).abs();
+                let db = (b as f32 - self.pos).abs();
 
-            match &self.thumbs[index as usize] {
-                Some(path) => slides.push(
-                    img(path.clone())
-                        .object_fit(ObjectFit::Cover)
-                        .absolute()
-                        .left(px(left))
-                        .top(px(top))
-                        .w(px(w))
-                        .h(px(h))
-                        .rounded(px(14. * s.scale))
-                        .opacity(s.opacity)
-                        .into_any_element(),
-                ),
-                None => slides.push(
-                    div()
-                        .bg(hsla(0., 0., 1., 0.06))
-                        .absolute()
-                        .left(px(left))
-                        .top(px(top))
-                        .w(px(w))
-                        .h(px(h))
-                        .rounded(px(14. * s.scale))
-                        .opacity(s.opacity)
-                        .into_any_element(),
-                ),
+                db.total_cmp(&da)
+            });
+
+            for &i in &indices {
+                let s = Slot::lerp(i as f32 - self.pos);
+
+                let (w, h, left, top) = s.compute_size(vw, vh);
+
+                match &self.thumbs[i] {
+                    Some(path) => {
+                        self.loaded.insert(i);
+
+                        slides.push(
+                            img(path.clone())
+                                .image_cache(&self.image_cache)
+                                .object_fit(ObjectFit::Cover)
+                                .absolute()
+                                .left(px(left))
+                                .top(px(top))
+                                .w(px(w))
+                                .h(px(h))
+                                .rounded(px(14. * s.scale))
+                                .opacity(s.opacity)
+                                .into_any_element(),
+                        )
+                    }
+                    None => slides.push(
+                        div()
+                            .bg(hsla(0., 0., 1., 0.06))
+                            .absolute()
+                            .left(px(left))
+                            .top(px(top))
+                            .w(px(w))
+                            .h(px(h))
+                            .rounded(px(14. * s.scale))
+                            .opacity(s.opacity)
+                            .into_any_element(),
+                    ),
+                }
             }
         }
 
