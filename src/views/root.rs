@@ -6,11 +6,12 @@ use std::{
 
 use gpui::{
     App, Context, Entity, FocusHandle, Focusable, IntoElement, ObjectFit, Render, Resource,
-    RetainAllImageCache, Styled, Window, actions, div, ease_out_quint, hsla, img, prelude::*, px,
+    RetainAllImageCache, Styled, Window, div, ease_out_quint, hsla, img, prelude::*, px,
 };
 
 use crate::{
     platform::set_wallpaper,
+    views::action::*,
     views::carousel::{Slot, evict, visible_range},
     wallpaper::{
         model::Wallpaper,
@@ -18,8 +19,6 @@ use crate::{
         thumbnail::{ThumbSize, ensure_thumbnail},
     },
 };
-
-actions!(picker, [Dismiss, Prev, Next, Enter]);
 
 const GLIDE: Duration = Duration::from_millis(220);
 
@@ -29,7 +28,7 @@ pub struct RootView {
     thumbs: Vec<Option<PathBuf>>,
     selected: usize,
     pos: f32,
-    ///  NOTE:  (pos when the glide started, start time)
+    ///  NOTE:  (position when the `glide` started, start time)
     glide: Option<(f32, Instant)>,
     loaded: BTreeSet<usize>,
     image_cache: Entity<RetainAllImageCache>,
@@ -113,11 +112,7 @@ impl RootView {
 
         self.selected -= 1;
 
-        assert!(self.selected < self.wallpapers.len());
-
-        self.glide = Some((self.pos, Instant::now()));
-
-        cx.notify();
+        self.notify_navigate(cx);
     }
 
     fn next(&mut self, _: &Next, _window: &mut Window, cx: &mut Context<Self>) {
@@ -127,6 +122,10 @@ impl RootView {
 
         self.selected += 1;
 
+        self.notify_navigate(cx);
+    }
+
+    fn notify_navigate(&mut self, cx: &mut Context<Self>) {
         assert!(self.selected < self.wallpapers.len());
 
         self.glide = Some((self.pos, Instant::now()));
@@ -134,7 +133,7 @@ impl RootView {
         cx.notify();
     }
 
-    fn enter(&mut self, _: &Enter, _window: &mut Window, cx: &mut Context<Self>) {
+    fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
         if self.wallpapers.is_empty() {
             return;
         }
@@ -142,6 +141,8 @@ impl RootView {
         assert!(self.selected < self.wallpapers.len());
 
         let path = self.wallpapers[self.selected].path.clone();
+
+        window.remove_window();
 
         cx.spawn(async move |_this, cx| {
             if let Err(e) = cx
@@ -151,14 +152,8 @@ impl RootView {
             {
                 eprintln!("Could not set wallpaper: {e}");
             }
-
-            cx.update(|cx| cx.quit()).ok();
         })
         .detach();
-    }
-
-    fn dismiss(&mut self, _: &Dismiss, _window: &mut Window, cx: &mut Context<Self>) {
-        cx.quit();
     }
 }
 
@@ -271,10 +266,10 @@ impl Render for RootView {
             .bg(hsla(0.0, 0.0, 0.0, 0.35))
             // events
             .track_focus(&self.focus_handle)
-            .on_action(cx.listener(Self::dismiss))
             .on_action(cx.listener(Self::prev))
             .on_action(cx.listener(Self::next))
             .on_action(cx.listener(Self::enter))
+            .on_action(cx.listener(|_, _: &Dismiss, window, _| window.remove_window()))
             .children(slides)
     }
 }

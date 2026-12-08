@@ -6,6 +6,8 @@ description = "wallpaper picker"
 
 [dependencies]
 blake3 = "1.8.9"
+futures = { version = "0.3.34" }
+global-hotkey = { version = "0.11.0" }
 gpui = "=0.2.2"
 raw-window-handle = { version = "0.6.2" }
 
@@ -15,4 +17,12 @@ tempfile = "3.27.0"
 
 # Platform specific dependencies
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSResponder", "NSScreen", "NSView", "NSWindow", "std"] }
+objc2 = { version = "0.6.5" }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "std"] }
+
+# Line tables keep panic and backtrace locations while making builds faster and smaller binary.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

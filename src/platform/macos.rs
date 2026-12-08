@@ -1,4 +1,5 @@
-use objc2_app_kit::{NSView, NSWindowStyleMask};
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSView, NSWindowStyleMask};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{io, path::Path, process::Command};
 
@@ -46,4 +47,12 @@ pub fn cover_menu_bar(window: &gpui::Window) {
     let screen = ns_window.screen().expect("NSWindow has no screen");
 
     ns_window.setFrame_display(screen.frame(), true);
+}
+
+/// Hide the app from showing in the dock
+pub fn hide_from_dock() {
+    let mtm = MainThreadMarker::new().expect("hide_from_dock must run on the main thread");
+
+    NSApplication::sharedApplication(mtm)
+        .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
 }
