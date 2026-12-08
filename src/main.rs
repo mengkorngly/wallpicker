@@ -1,7 +1,7 @@
-use wallpicker::views::run;
+use wallpicker::app;
 
 fn main() -> std::io::Result<()> {
-    run()?;
+    app::run()?;
 
     Ok(())
 }

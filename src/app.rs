@@ -1,1 +1,84 @@
+use gpui::{
+    App, AppContext, Application, KeyBinding, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions,
+};
 
+use crate::{
+    entities::AppState,
+    hotkey,
+    platform::{cover_menu_bar, hide_from_dock},
+    views::action::*,
+    views::root::RootView,
+};
+
+pub fn run() -> std::io::Result<()> {
+    Application::new().run(|cx: &mut App| {
+        cx.set_global(AppState {});
+        cx.on_action(|_: &Quit, cx| cx.quit());
+
+        cx.bind_keys([
+            // Quit
+            KeyBinding::new("cmd-q", Quit, None),
+            // Dismiss
+            KeyBinding::new("q", Dismiss, None),
+            KeyBinding::new("escape", Dismiss, None),
+            // Navigations
+            KeyBinding::new("left", Prev, None),
+            KeyBinding::new("h", Prev, None),
+            KeyBinding::new("right", Next, None),
+            KeyBinding::new("l", Next, None),
+            // Enter
+            KeyBinding::new("enter", Enter, None),
+        ]);
+
+        if let Err(e) = hotkey::register(cx) {
+            eprintln!("Could not register ⌃⌥⌘W: {e}");
+
+            cx.quit();
+            return;
+        }
+
+        hide_from_dock();
+        toggle_picker(cx);
+    });
+
+    Ok(())
+}
+
+fn open_picker(cx: &mut App) {
+    cx.activate(true);
+
+    let bounds = cx
+        .primary_display()
+        .map(|display| display.bounds())
+        .expect("No primary display!");
+
+    cx.open_window(
+        WindowOptions {
+            titlebar: None,
+            kind: WindowKind::PopUp,
+            focus: true,
+            is_movable: false,
+            is_resizable: false,
+            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_background: WindowBackgroundAppearance::Transparent,
+            ..WindowOptions::default()
+        },
+        |window, cx| {
+            cover_menu_bar(window);
+
+            cx.new(|cx| RootView::new(window, cx))
+        },
+    )
+    .unwrap(); // allowed to crash!
+}
+
+pub fn toggle_picker(cx: &mut App) {
+    if let Some(handle) = cx.windows().first().copied() {
+        handle
+            .update(cx, |_, window, _| window.remove_window())
+            .ok();
+        return;
+    }
+    open_picker(cx);
+}
