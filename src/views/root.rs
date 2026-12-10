@@ -132,7 +132,7 @@ impl RootView {
         cx.notify();
     }
 
-    fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
+    fn enter(&mut self, _: &Enter, window: &mut Window, _cx: &mut Context<Self>) {
         if self.wallpapers.is_empty() {
             return;
         }
@@ -143,16 +143,9 @@ impl RootView {
 
         window.remove_window();
 
-        cx.spawn(async move |_this, cx| {
-            if let Err(e) = cx
-                .background_executor()
-                .spawn(async move { set_wallpaper(&path) })
-                .await
-            {
-                eprintln!("Could not set wallpaper: {e}");
-            }
-        })
-        .detach();
+        if let Err(e) = set_wallpaper(&path) {
+            eprintln!("Could not set wallpaper: {e}");
+        }
     }
 }
 
