@@ -20,7 +20,8 @@ tempfile = "3.27.0"
 # Platform specific dependencies
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6.5" }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "std"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "std"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDictionary", "NSString", "NSURL"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and smaller binary.
 [profile.dev]
