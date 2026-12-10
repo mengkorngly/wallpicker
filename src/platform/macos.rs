@@ -4,53 +4,22 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSDictionary, NSString, NSURL};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{io, path::Path, process::Command};
+use std::{io, path::Path};
 
 pub fn set_wallpaper(path: &Path) -> io::Result<()> {
-    let mtm = MainThreadMarker::new()
-        .ok_or_else(|| "Must be called from the main thread".to_string())
-        .unwrap();
+    let mtm = MainThreadMarker::new().expect("set_wallpaper must run on the main thread!");
 
-    let ns_path = NSString::from_str(&path.display().to_string());
-    let url = NSURL::fileURLWithPath(&ns_path);
-
-    let screens = NSScreen::screens(mtm);
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy()));
     let workspace = NSWorkspace::sharedWorkspace();
     let options = NSDictionary::new();
 
-    for screen in screens {
-        unsafe {
-            let _ = workspace
-                .setDesktopImageURL_forScreen_options_error(&url, &screen, &options)
-                .map_err(|e| e.localizedDescription().to_string());
-        }
+    for screen in NSScreen::screens(mtm) {
+        // SAFETY: `options` is empty, so it holds no values of the wrong type.
+        unsafe { workspace.setDesktopImageURL_forScreen_options_error(&url, &screen, &options) }
+            .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
     }
     Ok(())
 }
-
-// pub fn set_wallpaper(path: &Path) -> io::Result<()> {
-//     const SET_PICTURE: &str = r#"tell application "System Events" to tell every desktop to set picture to (item 1 of argv)"#;
-//
-//     let output = Command::new("/usr/bin/osascript")
-//         .args([
-//             "-e",
-//             "on run argv",
-//             "-e",
-//             SET_PICTURE,
-//             "-e",
-//             "end run",
-//             "--",
-//         ])
-//         .arg(path)
-//         .output()?;
-//
-//     if !output.status.success() {
-//         return Err(io::Error::other(
-//             String::from_utf8_lossy(&output.stderr).trim(),
-//         ));
-//     }
-//     Ok(())
-// }
 
 pub fn cover_menu_bar(window: &gpui::Window) {
     let handle = HasWindowHandle::window_handle(window).expect("Window handle");
