@@ -1,1 +1,109 @@
+use std::{env::home_dir, fs, io::ErrorKind, path::PathBuf};
 
+use crate::hotkey::default_hotkey;
+use global_hotkey::hotkey::HotKey;
+use serde::Deserialize;
+
+const DEFAULT_CONFIG_TEMPLATE: &str = include_str!("../assets/default.config.toml");
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    /// Wallpaper's folders
+    pub folders: Vec<PathBuf>,
+    #[serde(default = "default_hotkey")]
+    pub hotkey: HotKey,
+}
+
+impl Config {
+    pub fn load() -> Result<Self, ConfigError> {
+        let home = home_dir().expect("Could not determine home directory!");
+        let cf_path = home.join(".config/wallpicker/config.toml");
+
+        let map_io_err_op = |source| ConfigError::Io {
+            path: cf_path.clone(),
+            source,
+        };
+
+        let raw = match fs::read_to_string(&cf_path) {
+            Ok(r) => r,
+            Err(e) if e.kind() == ErrorKind::NotFound => {
+                if let Some(parent) = cf_path.parent() {
+                    fs::create_dir_all(parent).map_err(|source| ConfigError::Io {
+                        path: parent.to_path_buf(),
+                        source,
+                    })?;
+                }
+
+                fs::write(&cf_path, DEFAULT_CONFIG_TEMPLATE).map_err(map_io_err_op)?;
+
+                DEFAULT_CONFIG_TEMPLATE.to_string()
+            }
+            Err(e) => return Err(map_io_err_op(e)),
+        };
+
+        let config = Self::parse(&raw)?;
+
+        Ok(config)
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, ConfigError> {
+        let mut config: Self = toml::from_str(raw)?;
+
+        if config.folders.is_empty() {
+            return Err(ConfigError::Invalid(
+                "Add at least one folder to `folders`".into(),
+            ));
+        }
+
+        let home = home_dir().expect("Could not determine home directory!");
+
+        for folder in &mut config.folders {
+            if let Ok(rest) = folder.strip_prefix("~") {
+                *folder = home.join(rest);
+            }
+
+            if folder.is_relative() {
+                return Err(ConfigError::Invalid(format!(
+                    "Folder {} must be absolute or start with ~/",
+                    folder.display()
+                )));
+            }
+        }
+
+        Ok(config)
+    }
+}
+
+#[derive(Debug)]
+pub enum ConfigError {
+    /// Parsing config error
+    Parse(toml::de::Error),
+    /// Invalid config
+    Invalid(String),
+    /// IO error
+    Io {
+        /// Path involved.
+        path: PathBuf,
+        /// Underlying I/O failure.
+        source: std::io::Error,
+    },
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Parse(e) => write!(fmt, "Invalid config.toml: {e}"),
+            Self::Invalid(msg) => write!(fmt, "Invalid config.toml: {msg}"),
+            Self::Io { path, source } => {
+                write!(fmt, "Could not access {}: {source}", path.display())
+            }
+        }
+    }
+}
+
+impl From<toml::de::Error> for ConfigError {
+    fn from(value: toml::de::Error) -> Self {
+        ConfigError::Parse(value)
+    }
+}

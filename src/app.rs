@@ -4,16 +4,27 @@ use gpui::{
 };
 
 use crate::{
+    config::Config,
     entities::AppState,
     hotkey,
     platform::{cover_menu_bar, hide_from_dock},
-    views::action::*,
-    views::root::RootView,
+    views::{action::*, root::RootView},
 };
 
 pub fn run() -> std::io::Result<()> {
     Application::new().run(|cx: &mut App| {
-        cx.set_global(AppState {});
+        let config = match Config::load() {
+            Ok(config) => config,
+            Err(e) => {
+                eprintln!("{e}");
+                cx.quit();
+                return;
+            }
+        };
+
+        let hotkey = config.hotkey;
+
+        cx.set_global(AppState { config });
         cx.on_action(|_: &Quit, cx| cx.quit());
 
         cx.bind_keys([
@@ -31,8 +42,8 @@ pub fn run() -> std::io::Result<()> {
             KeyBinding::new("enter", Enter, None),
         ]);
 
-        if let Err(e) = hotkey::register(cx) {
-            eprintln!("Could not register ⌃⌥⌘W: {e}");
+        if let Err(e) = hotkey::register(cx, hotkey) {
+            eprintln!("Could not register {hotkey}: {e}");
 
             cx.quit();
             return;

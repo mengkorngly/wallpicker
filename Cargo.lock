@@ -2045,6 +2045,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "once_cell",
+ "serde",
  "thiserror 2.0.21",
  "windows-sys 0.59.0",
  "x11rb",
@@ -5995,7 +5996,9 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "raw-window-handle",
+ "serde",
  "tempfile",
+ "toml 1.2.3+spec-1.1.0",
 ]
 
 [[package]]

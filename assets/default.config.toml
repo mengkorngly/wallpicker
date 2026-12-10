@@ -1,0 +1,5 @@
+# List of wallpaper's directories
+folders = []
+
+# Hotkey being triggered while the app is running
+hotkey = "ctrl+alt+cmd+w"
