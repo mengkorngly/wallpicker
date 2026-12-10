@@ -13,13 +13,8 @@ struct HotKeys {
 impl Global for HotKeys {}
 
 /// Register the app's global hotkey
-pub fn register(cx: &mut App) -> Result<()> {
+pub fn register(cx: &mut App, hotkey: HotKey) -> Result<()> {
     let manager = GlobalHotKeyManager::new()?;
-
-    let hotkey = HotKey::new(
-        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META),
-        Code::KeyW,
-    );
 
     manager.register(hotkey)?;
 
@@ -44,4 +39,12 @@ pub fn register(cx: &mut App) -> Result<()> {
     .detach();
 
     Ok(())
+}
+
+/// ⚡️ Default hotkey `⌃⌥⌘W`
+pub fn default_hotkey() -> HotKey {
+    HotKey::new(
+        Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::META),
+        Code::KeyW,
+    )
 }

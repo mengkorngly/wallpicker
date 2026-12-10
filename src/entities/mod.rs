@@ -1,5 +1,9 @@
 use gpui::Global;
 
-pub struct AppState {}
+use crate::config::Config;
+
+pub struct AppState {
+    pub config: Config,
+}
 
 impl Global for AppState {}

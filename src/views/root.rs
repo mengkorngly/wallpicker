@@ -1,5 +1,6 @@
 use std::{
     collections::BTreeSet,
+    env::home_dir,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -10,9 +11,12 @@ use gpui::{
 };
 
 use crate::{
+    entities::AppState,
     platform::set_wallpaper,
-    views::action::*,
-    views::carousel::{Slot, evict, visible_range},
+    views::{
+        action::*,
+        carousel::{Slot, evict, visible_range},
+    },
     wallpaper::{
         model::Wallpaper,
         scanner::scan,
@@ -39,13 +43,8 @@ impl RootView {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window);
 
-        let dirs = [
-            PathBuf::from("/Users/mengkorngly/Pictures/wallpapers/vyrx-dev/gruvbox"),
-            PathBuf::from("/Users/mengkorngly/Pictures/wallpapers/vyrx-dev/others"),
-        ];
-        let cache_dir = std::env::home_dir()
-            .unwrap()
-            .join("Library/Caches/wallpicker");
+        let dirs = cx.global::<AppState>().config.folders.clone();
+        let cache_dir = home_dir().unwrap().join("Library/Caches/wallpicker");
 
         cx.spawn(async move |this, cx| {
             let wallpapers = cx
