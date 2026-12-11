@@ -56,7 +56,7 @@ pub fn run() -> std::io::Result<()> {
         }
 
         hide_from_dock();
-        toggle_picker(cx);
+        log::info!("ready, press {hotkey} to open the picker");
     });
 
     Ok(())

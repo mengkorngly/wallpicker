@@ -1,5 +1,5 @@
-# List of wallpaper's directories
-folders = []
+# Folders to load wallpapers from. Use full paths or start them with ~/
+folders = ["~/Pictures"]
 
-# Hotkey being triggered while the app is running
+# Shortcut that opens the picker, e.g. "ctrl+alt+cmd+w"
 hotkey = "ctrl+alt+cmd+w"
