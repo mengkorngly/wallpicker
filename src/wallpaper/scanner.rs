@@ -16,7 +16,7 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<Wallpaper> {
         let entries = match fs::read_dir(dir) {
             Ok(entries) => entries,
             Err(e) => {
-                eprintln!("Skipping {}: {e}", dir.display());
+                log::warn!("Skipping {}: {e}", dir.display());
                 continue;
             }
         };

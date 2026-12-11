@@ -16,13 +16,19 @@ pub fn run() -> std::io::Result<()> {
         let config = match Config::load() {
             Ok(config) => config,
             Err(e) => {
-                eprintln!("{e}");
+                log::error!("{e}");
                 cx.quit();
                 return;
             }
         };
 
         let hotkey = config.hotkey;
+
+        log::info!(
+            "version: {}, folders: {}, hotkey: {hotkey}",
+            env!("CARGO_PKG_VERSION"),
+            config.folders.len()
+        );
 
         cx.set_global(AppState { config });
         cx.on_action(|_: &Quit, cx| cx.quit());
@@ -43,7 +49,7 @@ pub fn run() -> std::io::Result<()> {
         ]);
 
         if let Err(e) = hotkey::register(cx, hotkey) {
-            eprintln!("Could not register {hotkey}: {e}");
+            log::error!("Could not register {hotkey}: {e}");
 
             cx.quit();
             return;
