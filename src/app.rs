@@ -1,6 +1,6 @@
 use gpui::{
-    App, AppContext, Application, KeyBinding, WindowBackgroundAppearance, WindowBounds, WindowKind,
-    WindowOptions,
+    App, AppContext, Application, KeyBinding, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowKind, WindowOptions,
 };
 
 use crate::{
@@ -82,20 +82,29 @@ fn open_picker(cx: &mut App) {
             ..WindowOptions::default()
         },
         |window, cx| {
-            cover_menu_bar(window);
+            cover_menu_bar(window, cx);
 
             cx.new(|cx| RootView::new(window, cx))
         },
     )
-    .unwrap(); // allowed to crash!
+    .unwrap(); // allowed crashing!
 }
 
 pub fn toggle_picker(cx: &mut App) {
     if let Some(handle) = cx.windows().first().copied() {
         handle
-            .update(cx, |_, window, _| window.remove_window())
+            .update(cx, |_, window, cx| {
+                close_picker(window, cx);
+            })
             .ok();
         return;
     }
     open_picker(cx);
+}
+
+pub fn close_picker(window: &mut Window, cx: &mut App) {
+    window.remove_window();
+    // hide after gpui has closed the window
+    cx.spawn(async move |cx| cx.update(|cx| cx.hide()).ok())
+        .detach();
 }

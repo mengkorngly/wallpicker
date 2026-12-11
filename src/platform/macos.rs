@@ -21,7 +21,7 @@ pub fn set_wallpaper(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub fn cover_menu_bar(window: &gpui::Window) {
+pub fn cover_menu_bar(window: &gpui::Window, cx: &mut gpui::App) {
     let handle = HasWindowHandle::window_handle(window).expect("Window handle");
 
     let RawWindowHandle::AppKit(appkit) = handle.as_raw() else {
@@ -36,11 +36,15 @@ pub fn cover_menu_bar(window: &gpui::Window) {
 
     let ns_window = view.window().expect("No NSWindow in content view");
 
-    ns_window.setStyleMask(ns_window.styleMask() & !NSWindowStyleMask::Titled);
+    // resize after gpui is done opening the window
+    cx.spawn(async move |_| {
+        ns_window.setStyleMask(ns_window.styleMask() & !NSWindowStyleMask::Titled);
 
-    let screen = ns_window.screen().expect("NSWindow has no screen");
+        let screen = ns_window.screen().expect("NSWindow has no screen");
 
-    ns_window.setFrame_display(screen.frame(), true);
+        ns_window.setFrame_display(screen.frame(), true);
+    })
+    .detach();
 }
 
 /// Hide the app from showing in the dock
