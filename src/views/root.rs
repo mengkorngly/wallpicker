@@ -11,6 +11,7 @@ use gpui::{
 };
 
 use crate::{
+    app::close_picker,
     entities::AppState,
     platform::set_wallpaper,
     views::{
@@ -134,7 +135,7 @@ impl RootView {
         cx.notify();
     }
 
-    fn enter(&mut self, _: &Enter, window: &mut Window, _cx: &mut Context<Self>) {
+    fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
         if self.wallpapers.is_empty() {
             return;
         }
@@ -143,7 +144,7 @@ impl RootView {
 
         let path = self.wallpapers[self.selected].path.clone();
 
-        window.remove_window();
+        close_picker(window, cx);
 
         match set_wallpaper(&path) {
             Ok(()) => log::info!("New wallpaper set: {}", path.display()),
@@ -264,7 +265,9 @@ impl Render for RootView {
             .on_action(cx.listener(Self::prev))
             .on_action(cx.listener(Self::next))
             .on_action(cx.listener(Self::enter))
-            .on_action(cx.listener(|_, _: &Dismiss, window, _| window.remove_window()))
+            .on_action(cx.listener(|_, _: &Dismiss, window, cx| {
+                close_picker(window, cx);
+            }))
             .children(slides)
     }
 }
