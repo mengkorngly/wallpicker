@@ -52,6 +52,8 @@ impl RootView {
                 .spawn(async move { scan(&dirs) })
                 .await;
 
+            log::info!("Found {} wallpapers", wallpapers.len());
+
             if this
                 .update(cx, |view, cx| {
                     view.thumbs = vec![None; wallpapers.len()];
@@ -79,7 +81,7 @@ impl RootView {
                     .update(cx, |view, cx| {
                         match thumb {
                             Ok(path) => view.thumbs[i] = Some(path),
-                            Err(e) => eprintln!("Thumbnail {}: {e}", src.display()),
+                            Err(e) => log::warn!("Thumbnail {}: {e}", src.display()),
                         }
 
                         cx.notify();
@@ -143,8 +145,9 @@ impl RootView {
 
         window.remove_window();
 
-        if let Err(e) = set_wallpaper(&path) {
-            eprintln!("Could not set wallpaper: {e}");
+        match set_wallpaper(&path) {
+            Ok(()) => log::info!("New wallpaper set: {}", path.display()),
+            Err(e) => log::error!("Could not set wallpaper: {e}"),
         }
     }
 }
