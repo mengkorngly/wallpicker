@@ -17,8 +17,7 @@ pub struct Config {
 
 impl Config {
     pub fn load() -> Result<Self, ConfigError> {
-        let home = home_dir().expect("Could not determine home directory!");
-        let cf_path = home.join(".config/wallpicker/config.toml");
+        let cf_path = Self::path();
 
         let map_io_err_op = |source| ConfigError::Io {
             path: cf_path.clone(),
@@ -72,6 +71,22 @@ impl Config {
         }
 
         Ok(config)
+    }
+
+    pub fn open() {
+        if let Err(e) = std::process::Command::new("open")
+            .arg("-t")
+            .arg(Config::path())
+            .spawn()
+        {
+            log::error!("Could not open config: {e}");
+        }
+    }
+
+    pub fn path() -> PathBuf {
+        home_dir()
+            .expect("Could not determine home directory!")
+            .join(".config/wallpicker/config.toml")
     }
 }
 
