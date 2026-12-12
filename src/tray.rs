@@ -11,6 +11,7 @@ use crate::{app::toggle_picker, config::Config};
 
 struct Tray {
     _icon: TrayIcon,
+    open: MenuItem,
 }
 impl Global for Tray {}
 
@@ -19,11 +20,12 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
 
     let open = MenuItem::new("Open Picker", true, accel);
     let config = MenuItem::new("Open Config", true, None);
+    let reload = MenuItem::new("Reload Config", true, None);
     let sep = PredefinedMenuItem::separator();
     let quit = MenuItem::new("Quit Wallpicker", true, None);
 
-    let menu =
-        Menu::with_items(&[&open, &config, &sep, &quit]).expect("a new menu accepts new items");
+    let menu = Menu::with_items(&[&open, &config, &reload, &sep, &quit])
+        .expect("a new menu accepts new items");
 
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
@@ -33,15 +35,16 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
 
     let (sender, mut receiver) = futures::channel::mpsc::unbounded::<MenuId>();
 
-    cx.set_global(Tray { _icon: tray });
+    let open_id = open.id().clone();
+    let config_id = config.id().clone();
+    let reload_id = reload.id().clone();
+    let quit_id = quit.id().clone();
+
+    cx.set_global(Tray { _icon: tray, open });
 
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
         let _ = sender.unbounded_send(e.id);
     })));
-
-    let open_id = open.id().clone();
-    let config_id = config.id().clone();
-    let quit_id = quit.id().clone();
 
     cx.spawn(async move |cx| {
         while let Some(id) = receiver.next().await {
@@ -50,6 +53,8 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
                     toggle_picker(cx);
                 } else if id == config_id {
                     Config::open();
+                } else if id == reload_id {
+                    crate::app::reload(cx);
                 } else if id == quit_id {
                     cx.quit();
                 }
@@ -74,4 +79,16 @@ fn load_icon() -> Icon {
     let info = reader.next_frame(&mut rgba).expect("tray.png decodes");
 
     Icon::from_rgba(rgba, info.width, info.height).expect("tray.png is RGBA")
+}
+
+pub fn set_hotkey(cx: &App, hotkey: HotKey) {
+    let Some(tray) = cx.try_global::<Tray>() else {
+        return;
+    };
+
+    let accel = hotkey.into_string().parse::<Accelerator>().ok();
+
+    if let Err(e) = tray.open.set_accelerator(accel) {
+        log::warn!("Could not update menu shortcut: {e}");
+    }
 }

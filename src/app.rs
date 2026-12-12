@@ -67,7 +67,40 @@ pub fn run() -> std::io::Result<()> {
     Ok(())
 }
 
+pub fn reload(cx: &mut App) {
+    let mut config = match Config::load() {
+        Ok(config) => config,
+        Err(e) => {
+            log::warn!("Config not reloaded, keeping the previous one: {e}");
+            return;
+        }
+    };
+
+    let hotkey_old = cx.global::<AppState>().config.hotkey;
+
+    if config.hotkey != hotkey_old {
+        match hotkey::replace(cx, config.hotkey) {
+            Ok(()) => {
+                tray::set_hotkey(cx, config.hotkey);
+                log::info!("hotkey changed {hotkey_old} -> {}", config.hotkey)
+            }
+            Err(e) => {
+                log::warn!(
+                    "Could not register {}: {e}, keeping {hotkey_old}",
+                    config.hotkey
+                );
+
+                config.hotkey = hotkey_old;
+            }
+        }
+    }
+
+    cx.set_global(AppState { config });
+}
+
 fn open_picker(cx: &mut App) {
+    reload(cx);
+
     cx.activate(true);
 
     let bounds = cx
