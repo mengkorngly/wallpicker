@@ -8,7 +8,8 @@ use gpui::{App, Global};
 use crate::app::toggle_picker;
 
 struct HotKeys {
-    _manager: GlobalHotKeyManager,
+    manager: GlobalHotKeyManager,
+    current: HotKey,
 }
 impl Global for HotKeys {}
 
@@ -18,13 +19,15 @@ pub fn register(cx: &mut App, hotkey: HotKey) -> Result<()> {
 
     manager.register(hotkey)?;
 
-    cx.set_global(HotKeys { _manager: manager });
+    cx.set_global(HotKeys {
+        manager,
+        current: hotkey,
+    });
 
     let (sender, mut receiver) = futures::channel::mpsc::unbounded::<()>();
-    let id = hotkey.id();
 
     GlobalHotKeyEvent::set_event_handler(Some(move |event: GlobalHotKeyEvent| {
-        if event.id == id && event.state == HotKeyState::Pressed {
+        if event.state == HotKeyState::Pressed {
             let _ = sender.unbounded_send(());
         }
     }));
@@ -38,6 +41,24 @@ pub fn register(cx: &mut App, hotkey: HotKey) -> Result<()> {
     })
     .detach();
 
+    Ok(())
+}
+
+/// Swap the global hotkey.
+/// The old one stays active if `new` can't be registered.
+pub fn replace(cx: &mut App, new: HotKey) -> Result<()> {
+    let hotkeys = cx.global_mut::<HotKeys>();
+
+    if new == hotkeys.current {
+        return Ok(());
+    }
+
+    hotkeys.manager.register(new)?;
+    if let Err(e) = hotkeys.manager.unregister(hotkeys.current) {
+        log::warn!("Could not unregister {}: {e}", hotkeys.current);
+    }
+
+    hotkeys.current = new;
     Ok(())
 }
 
