@@ -4,5 +4,6 @@ pub mod entities;
 pub mod hotkey;
 pub mod logging;
 pub mod platform;
+pub mod tray;
 pub mod views;
 pub mod wallpaper;

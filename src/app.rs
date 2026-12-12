@@ -8,6 +8,7 @@ use crate::{
     entities::AppState,
     hotkey,
     platform::{cover_menu_bar, hide_from_dock},
+    tray,
     views::{action::*, root::RootView},
 };
 
@@ -53,6 +54,10 @@ pub fn run() -> std::io::Result<()> {
 
             cx.quit();
             return;
+        }
+
+        if let Err(e) = tray::install(cx, hotkey) {
+            log::warn!("Could not install menu bar icon: {e}");
         }
 
         hide_from_dock();
