@@ -2,7 +2,7 @@
 mod macos;
 
 #[cfg(target_os = "macos")]
-pub use macos::{cover_menu_bar, hide_from_dock, set_wallpaper};
+pub use macos::*;
 
 #[cfg(not(target_os = "macos"))]
 compile_error!("wallpicker currently supports macOS only");

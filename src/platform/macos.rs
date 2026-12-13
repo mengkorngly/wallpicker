@@ -3,6 +3,7 @@ use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSScreen, NSView, NSWindowStyleMask, NSWorkspace,
 };
 use objc2_foundation::{NSDictionary, NSString, NSURL};
+use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{io, path::Path};
 
@@ -18,6 +19,40 @@ pub fn set_wallpaper(path: &Path) -> io::Result<()> {
         unsafe { workspace.setDesktopImageURL_forScreen_options_error(&url, &screen, &options) }
             .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
     }
+    Ok(())
+}
+
+/// Whether macOS starts the app at login
+pub fn launch_at_login() -> bool {
+    // SAFETY: no preconditions
+    // The bindings are `unsafe` only because they're unaudited.
+    let service = unsafe { SMAppService::mainAppService() };
+    let status = unsafe { service.status() };
+
+    status == SMAppServiceStatus::Enabled
+}
+
+/// Register or unregister the app as a login item
+pub fn set_launch_at_login(enable: bool) -> io::Result<()> {
+    // SAFETY: no preconditions; same as `launch_at_login`
+    let service = unsafe { SMAppService::mainAppService() };
+
+    let result = unsafe {
+        match enable {
+            false => service.unregisterAndReturnError(),
+            true => service.registerAndReturnError(),
+        }
+    };
+
+    result.map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+
+    // Registered, but the user switched it off in System Settings
+    if enable && unsafe { service.status() } == SMAppServiceStatus::RequiresApproval {
+        log::warn!("Launch at login needs approval in System Settings -> Login Items");
+
+        unsafe { SMAppService::openSystemSettingsLoginItems() };
+    }
+
     Ok(())
 }
 

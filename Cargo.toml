@@ -26,6 +26,7 @@ tempfile = "3.27.0"
 objc2 = { version = "0.6.5" }
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSResponder", "NSRunningApplication", "NSScreen", "NSView", "NSWindow", "NSWorkspace", "std"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSDictionary", "NSString", "NSURL"] }
+objc2-service-management = { version = "0.3.2", default-features = false, features = ["SMAppService", "objc2", "objc2-foundation", "std"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and smaller binary.
 [profile.dev]
