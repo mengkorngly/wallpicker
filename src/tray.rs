@@ -4,10 +4,17 @@ use gpui::{App, Global};
 use std::sync::Arc;
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
-    menu::{Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, accelerator::Accelerator},
+    menu::{
+        CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem,
+        accelerator::Accelerator,
+    },
 };
 
-use crate::{app::toggle_picker, config::Config};
+use crate::{
+    app::toggle_picker,
+    config::Config,
+    platform::{launch_at_login, set_launch_at_login},
+};
 
 struct Tray {
     _icon: TrayIcon,
@@ -21,10 +28,11 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
     let open = MenuItem::new("Open Picker", true, accel);
     let config = MenuItem::new("Open Config", true, None);
     let reload = MenuItem::new("Reload Config", true, None);
+    let login = CheckMenuItem::new("Launch at Login", true, launch_at_login(), None);
     let sep = PredefinedMenuItem::separator();
     let quit = MenuItem::new("Quit Wallpicker", true, None);
 
-    let menu = Menu::with_items(&[&open, &config, &reload, &sep, &quit])
+    let menu = Menu::with_items(&[&open, &config, &reload, &login, &sep, &quit])
         .expect("a new menu accepts new items");
 
     let tray = TrayIconBuilder::new()
@@ -37,6 +45,7 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
 
     let open_id = open.id().clone();
     let config_id = config.id().clone();
+    let login_id = login.id().clone();
     let reload_id = reload.id().clone();
     let quit_id = quit.id().clone();
 
@@ -53,6 +62,8 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
                     toggle_picker(cx);
                 } else if id == config_id {
                     Config::open();
+                } else if id == login_id {
+                    toggle_launch_at_login(&login);
                 } else if id == reload_id {
                     crate::app::reload(cx);
                 } else if id == quit_id {
@@ -68,6 +79,17 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
     .detach();
 
     Ok(())
+}
+
+fn toggle_launch_at_login(item: &CheckMenuItem) {
+    let enable = !launch_at_login();
+    if let Err(e) = set_launch_at_login(enable) {
+        log::error!(
+            "Could not {} launch at login: {e}",
+            if enable { "enable" } else { "disable" }
+        )
+    }
+    item.set_checked(launch_at_login());
 }
 
 fn load_icon() -> Icon {
