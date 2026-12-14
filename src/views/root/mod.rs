@@ -23,7 +23,7 @@ pub struct RootView {
 impl RootView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let focus_handle = cx.focus_handle();
-        focus_handle.focus(window);
+        focus_handle.focus(window, cx);
 
         let dirs = cx.global::<AppState>().config.folders.clone();
         let carousel = cx.new(|cx| Carousel::new(dirs, cx));
