@@ -57,7 +57,7 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
 
     cx.spawn(async move |cx| {
         while let Some(id) = receiver.next().await {
-            let handled = cx.update(|cx| {
+            cx.update(|cx| {
                 if id == open_id {
                     toggle_picker(cx);
                 } else if id == config_id {
@@ -70,10 +70,6 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
                     cx.quit();
                 }
             });
-
-            if handled.is_err() {
-                break;
-            }
         }
     })
     .detach();

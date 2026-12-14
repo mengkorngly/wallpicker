@@ -34,9 +34,7 @@ pub fn register(cx: &mut App, hotkey: HotKey) -> Result<()> {
 
     cx.spawn(async move |cx| {
         while receiver.next().await.is_some() {
-            if cx.update(toggle_picker).is_err() {
-                break;
-            }
+            cx.update(toggle_picker);
         }
     })
     .detach();

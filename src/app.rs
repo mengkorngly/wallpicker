@@ -1,6 +1,6 @@
 use gpui::{
-    App, AppContext, Application, KeyBinding, Window, WindowBackgroundAppearance, WindowBounds,
-    WindowKind, WindowOptions,
+    App, AppContext, KeyBinding, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
+    WindowOptions,
 };
 
 use crate::{
@@ -13,7 +13,7 @@ use crate::{
 };
 
 pub fn run() -> std::io::Result<()> {
-    Application::new().run(|cx: &mut App| {
+    gpui_platform::application().run(|cx: &mut App| {
         let config = match Config::load() {
             Ok(config) => config,
             Err(e) => {
@@ -109,7 +109,7 @@ fn open_picker(cx: &mut App) {
         .map(|display| display.bounds())
         .expect("No primary display!");
 
-    cx.open_window(
+    let task = cx.open_window(
         WindowOptions {
             titlebar: None,
             kind: WindowKind::PopUp,
@@ -125,8 +125,14 @@ fn open_picker(cx: &mut App) {
 
             cx.new(|cx| RootView::new(window, cx))
         },
-    )
-    .unwrap(); // allowed crashing!
+    );
+
+    cx.spawn(async move |_| {
+        if let Err(e) = task.await {
+            log::error!("Could not open the picker: {e}");
+        }
+    })
+    .detach();
 }
 
 pub fn toggle_picker(cx: &mut App) {
@@ -144,6 +150,5 @@ pub fn toggle_picker(cx: &mut App) {
 pub fn close_picker(window: &mut Window, cx: &mut App) {
     window.remove_window();
     // hide after gpui has closed the window
-    cx.spawn(async move |cx| cx.update(|cx| cx.hide()).ok())
-        .detach();
+    cx.spawn(async move |cx| cx.update(|cx| cx.hide())).detach();
 }
