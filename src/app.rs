@@ -35,18 +35,19 @@ pub fn run() -> std::io::Result<()> {
         cx.on_action(|_: &Quit, cx| cx.quit());
 
         cx.bind_keys([
-            // Quit
+            // everywhere
             KeyBinding::new("cmd-q", Quit, None),
-            // Dismiss
-            KeyBinding::new("q", Dismiss, None),
-            KeyBinding::new("escape", Dismiss, None),
-            // Navigations
             KeyBinding::new("left", Prev, None),
-            KeyBinding::new("h", Prev, None),
             KeyBinding::new("right", Next, None),
-            KeyBinding::new("l", Next, None),
-            // Enter
             KeyBinding::new("enter", Enter, None),
+            // browsing: letters are shortcuts
+            KeyBinding::new("escape", Dismiss, Some("Picker")),
+            KeyBinding::new("q", Dismiss, Some("Picker")),
+            KeyBinding::new("h", Prev, Some("Picker")),
+            KeyBinding::new("l", Next, Some("Picker")),
+            KeyBinding::new("s", StartSearch, Some("Picker")),
+            // searching: letters are typed
+            KeyBinding::new("escape", ExitSearch, Some("Search")),
         ]);
 
         if let Err(e) = hotkey::register(cx, hotkey) {
