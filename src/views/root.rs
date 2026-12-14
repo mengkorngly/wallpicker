@@ -1,42 +1,18 @@
-use std::{
-    collections::BTreeSet,
-    env::home_dir,
-    path::PathBuf,
-    time::{Duration, Instant},
-};
-
 use gpui::{
-    App, Context, Entity, FocusHandle, Focusable, IntoElement, ObjectFit, Render, Resource,
-    RetainAllImageCache, Styled, Window, div, ease_out_quint, hsla, img, prelude::*, px,
+    App, Context, Entity, FocusHandle, Focusable, IntoElement, Render, Styled, Window, div, hsla,
+    prelude::*,
 };
 
 use crate::{
     app::close_picker,
     entities::AppState,
     platform::set_wallpaper,
-    views::{
-        action::*,
-        carousel::{Slot, evict, visible_range},
-    },
-    wallpaper::{
-        model::Wallpaper,
-        scanner::scan,
-        thumbnail::{ThumbSize, ensure_thumbnail},
-    },
+    views::{action::*, carousel::Carousel},
 };
-
-const GLIDE: Duration = Duration::from_millis(220);
 
 pub struct RootView {
     focus_handle: FocusHandle,
-    wallpapers: Vec<Wallpaper>,
-    thumbs: Vec<Option<PathBuf>>,
-    selected: usize,
-    pos: f32,
-    ///  NOTE:  (position when the `glide` started, start time)
-    glide: Option<(f32, Instant)>,
-    loaded: BTreeSet<usize>,
-    image_cache: Entity<RetainAllImageCache>,
+    carousel: Entity<Carousel>,
 }
 
 impl RootView {
@@ -45,104 +21,31 @@ impl RootView {
         focus_handle.focus(window);
 
         let dirs = cx.global::<AppState>().config.folders.clone();
-        let cache_dir = home_dir().unwrap().join("Library/Caches/wallpicker");
-
-        cx.spawn(async move |this, cx| {
-            let wallpapers = cx
-                .background_executor()
-                .spawn(async move { scan(&dirs) })
-                .await;
-
-            log::info!("Found {} wallpapers", wallpapers.len());
-
-            if this
-                .update(cx, |view, cx| {
-                    view.thumbs = vec![None; wallpapers.len()];
-                    view.wallpapers = wallpapers.clone();
-                    view.selected = wallpapers.len() / 2;
-                    view.pos = view.selected as f32;
-
-                    cx.notify();
-                })
-                .is_err()
-            {
-                return;
-            }
-
-            for (i, wp) in wallpapers.into_iter().enumerate() {
-                let cache = cache_dir.clone();
-                let src = wp.path.clone();
-
-                let thumb = cx
-                    .background_executor()
-                    .spawn(async move { ensure_thumbnail(&wp, ThumbSize::Slide, &cache) })
-                    .await;
-
-                if this
-                    .update(cx, |view, cx| {
-                        match thumb {
-                            Ok(path) => view.thumbs[i] = Some(path),
-                            Err(e) => log::warn!("Thumbnail {}: {e}", src.display()),
-                        }
-
-                        cx.notify();
-                    })
-                    .is_err()
-                {
-                    return;
-                }
-            }
-        })
-        .detach();
+        let carousel = cx.new(|cx| Carousel::new(dirs, cx));
 
         Self {
             focus_handle,
-            wallpapers: vec![],
-            thumbs: vec![],
-            selected: 0,
-            pos: 0.0,
-            glide: None,
-            loaded: BTreeSet::new(),
-            image_cache: RetainAllImageCache::new(cx),
+            carousel,
         }
     }
 
-    fn prev(&mut self, _: &Prev, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.wallpapers.is_empty() || self.selected == 0 {
-            return;
-        }
-
-        self.selected -= 1;
-
-        self.notify_navigate(cx);
+    fn prev(&mut self, _: &Prev, _: &mut Window, cx: &mut Context<Self>) {
+        self.carousel.update(cx, |carousel, cx| carousel.prev(cx));
     }
 
-    fn next(&mut self, _: &Next, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.wallpapers.is_empty() || self.selected == self.wallpapers.len() - 1 {
-            return;
-        }
-
-        self.selected += 1;
-
-        self.notify_navigate(cx);
-    }
-
-    fn notify_navigate(&mut self, cx: &mut Context<Self>) {
-        assert!(self.selected < self.wallpapers.len());
-
-        self.glide = Some((self.pos, Instant::now()));
-
-        cx.notify();
+    fn next(&mut self, _: &Next, _: &mut Window, cx: &mut Context<Self>) {
+        self.carousel.update(cx, |carousel, cx| carousel.next(cx));
     }
 
     fn enter(&mut self, _: &Enter, window: &mut Window, cx: &mut Context<Self>) {
-        if self.wallpapers.is_empty() {
+        let Some(path) = self
+            .carousel
+            .read(cx)
+            .selected_wallpaper()
+            .map(|wp| wp.path.clone())
+        else {
             return;
-        }
-
-        assert!(self.selected < self.wallpapers.len());
-
-        let path = self.wallpapers[self.selected].path.clone();
+        };
 
         close_picker(window, cx);
 
@@ -154,107 +57,7 @@ impl RootView {
 }
 
 impl Render for RootView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        assert_eq!(self.thumbs.len(), self.wallpapers.len());
-
-        if let Some((from, start)) = self.glide {
-            let t = (start.elapsed().as_secs_f32() / GLIDE.as_secs_f32()).min(1.0);
-            let target = self.selected as f32;
-
-            let ease = ease_out_quint();
-
-            self.pos = from + (target - from) * ease(t);
-
-            if t < 1. {
-                window.request_animation_frame();
-            } else {
-                self.pos = target;
-                self.glide = None;
-            }
-        }
-
-        if !self.wallpapers.is_empty() {
-            assert!(self.pos >= 0.0);
-            assert!(self.pos <= (self.wallpapers.len() - 1) as f32);
-        }
-
-        let view_port = window.viewport_size();
-        let vw = f32::from(view_port.width);
-        let vh = f32::from(view_port.height);
-
-        let mut slides = Vec::new();
-
-        let len = self.wallpapers.len();
-
-        if len > 0 {
-            const MAX: usize = Slot::MAX_OFFSET as usize;
-
-            let (lower, higher) = visible_range(self.pos, len);
-
-            let keep_lower = lower.saturating_sub(2);
-            let keep_higher = (higher + 2).min(len - 1);
-
-            let to_drop = evict(&self.loaded, keep_lower, keep_higher);
-
-            for i in to_drop {
-                if let Some(path) = &self.thumbs[i] {
-                    let resource = Resource::Path(path.as_path().into());
-
-                    self.image_cache
-                        .update(cx, |cache, cx| cache.remove(&resource, window, cx))
-                }
-                self.loaded.remove(&i);
-            }
-            assert!(self.loaded.len() <= 2 * MAX + 5);
-
-            let mut indices: Vec<usize> = (lower..=higher).collect();
-
-            indices.sort_by(|&a, &b| {
-                let da = (a as f32 - self.pos).abs();
-                let db = (b as f32 - self.pos).abs();
-
-                db.total_cmp(&da)
-            });
-
-            for &i in &indices {
-                let s = Slot::lerp(i as f32 - self.pos);
-
-                let (w, h, left, top) = s.compute_size(vw, vh);
-
-                match &self.thumbs[i] {
-                    Some(path) => {
-                        self.loaded.insert(i);
-
-                        slides.push(
-                            img(path.clone())
-                                .image_cache(&self.image_cache)
-                                .object_fit(ObjectFit::Cover)
-                                .absolute()
-                                .left(px(left))
-                                .top(px(top))
-                                .w(px(w))
-                                .h(px(h))
-                                .rounded(px(14. * s.scale))
-                                .opacity(s.opacity)
-                                .into_any_element(),
-                        )
-                    }
-                    None => slides.push(
-                        div()
-                            .bg(hsla(0., 0., 1., 0.06))
-                            .absolute()
-                            .left(px(left))
-                            .top(px(top))
-                            .w(px(w))
-                            .h(px(h))
-                            .rounded(px(14. * s.scale))
-                            .opacity(s.opacity)
-                            .into_any_element(),
-                    ),
-                }
-            }
-        }
-
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             // styling
             .relative()
@@ -268,7 +71,7 @@ impl Render for RootView {
             .on_action(cx.listener(|_, _: &Dismiss, window, cx| {
                 close_picker(window, cx);
             }))
-            .children(slides)
+            .child(self.carousel.clone())
     }
 }
 
