@@ -1,6 +1,6 @@
 use std::{assert_matches, collections::BTreeSet};
 
-use wallpicker::views::carousel::{Slot, evict, visible_range};
+use wallpicker::layout::{Slot, evict, visible_range};
 
 #[test]
 #[should_panic(expected = "outside")]
