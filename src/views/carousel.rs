@@ -11,7 +11,7 @@ use gpui::{
 };
 
 use crate::{
-    layout::{Slot, evict, visible_range},
+    layout::{Layout, evict, slot::Slot, visible_range},
     wallpaper::{
         model::Wallpaper,
         scanner::scan,
@@ -27,6 +27,7 @@ pub struct Carousel {
     glide: Option<(f32, Instant)>,
     loaded: BTreeSet<usize>,
     image_cache: Entity<RetainAllImageCache>,
+    layout: Layout,
 }
 
 impl Carousel {
@@ -89,6 +90,7 @@ impl Carousel {
             glide: None,
             loaded: BTreeSet::new(),
             image_cache: RetainAllImageCache::new(cx),
+            layout: Layout::default(),
         }
     }
 
@@ -129,6 +131,13 @@ impl Carousel {
 
         if idx != self.selected {
             self.selected = idx;
+
+            let near = self.layout.max_offset() as f32 + 1.;
+            let distance = idx as f32 - self.pos;
+            if distance.abs() > near {
+                self.pos = idx as f32 - near * distance.signum();
+            }
+
             self.notify_navigate(cx);
         }
     }
@@ -138,6 +147,11 @@ impl Carousel {
 
         self.glide = Some((self.pos, Instant::now()));
 
+        cx.notify();
+    }
+
+    pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
+        self.layout = layout;
         cx.notify();
     }
 }
@@ -180,9 +194,9 @@ impl Render for Carousel {
         let len = self.wallpapers.len();
 
         if len > 0 {
-            const MAX: usize = Slot::MAX_OFFSET as usize;
+            let max = self.layout.max_offset() as usize;
 
-            let (lower, higher) = visible_range(self.pos, len);
+            let (lower, higher) = visible_range(self.pos, len, self.layout);
 
             let keep_lower = lower.saturating_sub(2);
             let keep_higher = (higher + 2).min(len - 1);
@@ -198,7 +212,7 @@ impl Render for Carousel {
                 }
                 self.loaded.remove(&i);
             }
-            assert!(self.loaded.len() <= 2 * MAX + 5);
+            assert!(self.loaded.len() <= 2 * max + 5);
 
             let mut indices: Vec<usize> = (lower..=higher).collect();
 
@@ -210,7 +224,7 @@ impl Render for Carousel {
             });
 
             for &i in &indices {
-                let s = Slot::lerp(i as f32 - self.pos);
+                let s = Slot::lerp(i as f32 - self.pos, self.layout);
 
                 let (w, h, left, top) = s.compute_size(vw, vh);
 

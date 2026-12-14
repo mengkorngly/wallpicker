@@ -1,17 +1,21 @@
 use std::{assert_matches, collections::BTreeSet};
 
-use wallpicker::layout::{Slot, evict, visible_range};
+use wallpicker::layout::{
+    Layout, evict,
+    slot::{Slot, WIDTH},
+    visible_range,
+};
 
 #[test]
 #[should_panic(expected = "outside")]
 fn offset_out_of_range_panics() {
-    Slot::new(3);
+    Slot::new(3, Layout::Spread);
 }
 
 #[test]
 fn offset_for_known_slot() {
     assert_eq!(
-        Slot::new(-2),
+        Slot::new(-2, Layout::Spread),
         Slot {
             scale: 0.5,
             opacity: 0.0,
@@ -19,7 +23,7 @@ fn offset_for_known_slot() {
         }
     );
     assert_eq!(
-        Slot::new(-1),
+        Slot::new(-1, Layout::Spread),
         Slot {
             scale: 0.7,
             opacity: 0.55,
@@ -27,7 +31,7 @@ fn offset_for_known_slot() {
         }
     );
     assert_eq!(
-        Slot::new(0),
+        Slot::new(0, Layout::Spread),
         Slot {
             scale: 1.0,
             opacity: 1.0,
@@ -35,7 +39,7 @@ fn offset_for_known_slot() {
         }
     );
     assert_eq!(
-        Slot::new(1),
+        Slot::new(1, Layout::Spread),
         Slot {
             scale: 0.7,
             opacity: 0.55,
@@ -43,7 +47,7 @@ fn offset_for_known_slot() {
         }
     );
     assert_eq!(
-        Slot::new(2),
+        Slot::new(2, Layout::Spread),
         Slot {
             scale: 0.5,
             opacity: 0.0,
@@ -55,13 +59,16 @@ fn offset_for_known_slot() {
 #[test]
 fn lerp_equal_new() {
     for k in -2..=2 {
-        assert_eq!(Slot::lerp(k as f32), Slot::new(k));
+        assert_eq!(
+            Slot::lerp(k as f32, Layout::Spread),
+            Slot::new(k, Layout::Spread)
+        );
     }
 }
 
 #[test]
 fn lerp_scale() {
-    let sl = Slot::lerp(0.5);
+    let sl = Slot::lerp(0.5, Layout::Spread);
 
     assert_matches!(sl.scale, 0.7..1.0);
 }
@@ -69,19 +76,22 @@ fn lerp_scale() {
 #[test]
 #[should_panic(expected = "outside")]
 fn lerp_should_panic() {
-    let _sl = Slot::lerp(2.5);
+    let _sl = Slot::lerp(2.5, Layout::Spread);
 }
 
 #[test]
 fn lerp_dx() {
-    let sl = Slot::lerp(0.5);
+    let sl = Slot::lerp(0.5, Layout::Spread);
     assert_matches!(sl.dx, 0.0..622.0);
     assert_eq!(sl.dx, 622.0 * 0.5); // NOTE: 622 x 0.5
 }
 
 #[test]
 fn lerp_mirror() {
-    assert_eq!(Slot::lerp(-0.5).dx, -Slot::lerp(0.5).dx);
+    assert_eq!(
+        Slot::lerp(-0.5, Layout::Spread).dx,
+        -Slot::lerp(0.5, Layout::Spread).dx
+    );
 }
 
 #[test]
@@ -94,7 +104,7 @@ fn some_evict() {
 fn some_visible_ranges() {
     let pos = 31.999998_f32;
     let len = 100; // NOTE: number of wallpapers
-    let (lo, hi) = visible_range(pos, len);
+    let (lo, hi) = visible_range(pos, len, Layout::Spread);
 
     assert!(lo <= hi);
     assert_eq!((lo, hi), (30, 33));
@@ -109,7 +119,7 @@ fn some_visible_ranges() {
 fn visible_range_pos_negative_panic() {
     let pos = -1.0_f32;
     let len = 3;
-    visible_range(pos, len);
+    visible_range(pos, len, Layout::Spread);
 }
 
 #[test]
@@ -117,7 +127,7 @@ fn visible_range_pos_negative_panic() {
 fn visible_range_zero_len_panic() {
     let pos = 31.999998_f32;
     let len = 0;
-    visible_range(pos, len);
+    visible_range(pos, len, Layout::Spread);
 }
 
 #[test]
@@ -125,5 +135,39 @@ fn visible_range_zero_len_panic() {
 fn visible_range_len_to_pos_panic() {
     let pos = 31.999998_f32;
     let len = 3;
-    visible_range(pos, len);
+    visible_range(pos, len, Layout::Spread);
+}
+
+#[test]
+#[should_panic]
+fn stack_offset_out_of_range_panic() {
+    Slot::new(4, Layout::Stack);
+}
+
+#[test]
+fn stack_right_edge_peek() {
+    let right = |k| {
+        let s = Slot::new(k, Layout::Stack);
+
+        s.dx + WIDTH * s.scale / 2.
+    };
+
+    for k in 1..=3 {
+        assert!((right(k) - right(k - 1) - 40.).abs() < 1e-3, "card {k}");
+    }
+}
+
+#[test]
+fn stack_is_fully_opaque() {
+    for k in -3..=3 {
+        assert_eq!(Slot::new(k, Layout::Stack).opacity, 1.0);
+    }
+}
+
+#[test]
+fn stack_mirrors() {
+    assert_eq!(
+        Slot::new(-2, Layout::Stack).dx,
+        -Slot::new(2, Layout::Stack).dx
+    );
 }
