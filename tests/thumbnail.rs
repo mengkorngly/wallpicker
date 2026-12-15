@@ -19,12 +19,24 @@ fn wallpaper_with(dir: &Path, w: u32, h: u32) -> Wallpaper {
 fn slide_size() {
     let src = tempdir().unwrap();
     let cache = tempdir().unwrap();
-    let wp = wallpaper_with(src.path(), 3000, 2000);
+    let wp = wallpaper_with(src.path(), 2720, 1700);
     let out = ensure_thumbnail(&wp, ThumbSize::Slide, cache.path()).unwrap();
 
     let (w, h) = image::image_dimensions(&out).unwrap();
 
-    assert_eq!((w, h), (1600, 1066));
+    assert_eq!((w, h), (1360, 850));
+}
+
+#[test]
+fn size_in_name() {
+    let src = tempdir().unwrap();
+    let cache = tempdir().unwrap();
+    let wp = wallpaper_with(src.path(), 2720, 1700);
+
+    let out = ensure_thumbnail(&wp, ThumbSize::Slide, cache.path()).unwrap();
+    let name = out.file_name().unwrap().to_str().unwrap();
+
+    assert!(name.ends_with("-slide-1360.jpg"), "{name}")
 }
 
 #[test]

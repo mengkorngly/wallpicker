@@ -16,7 +16,7 @@ pub enum ThumbSize {
 impl ThumbSize {
     pub fn max_px(self) -> u32 {
         match self {
-            Self::Slide => 1600,
+            Self::Slide => 1360,
         }
     }
     pub fn tag(self) -> &'static str {
@@ -45,6 +45,10 @@ fn cache_key(path: &Path) -> io::Result<String> {
     Ok(result.to_string())
 }
 
+fn thumb_name(key: &str, size: ThumbSize) -> String {
+    format!("{key}-{}-{}.jpg", size.tag(), size.max_px())
+}
+
 pub fn ensure_thumbnail(
     wallpaper: &Wallpaper,
     size: ThumbSize,
@@ -53,9 +57,9 @@ pub fn ensure_thumbnail(
     fs::create_dir_all(cache_dir)?;
 
     let key = cache_key(&wallpaper.path)?;
-    let tag = size.tag();
 
-    let out = cache_dir.join(format!("{key}-{tag}.jpg"));
+    let name = thumb_name(&key, size);
+    let out = cache_dir.join(&name);
 
     if out.exists() {
         return Ok(out);
@@ -64,7 +68,7 @@ pub fn ensure_thumbnail(
     let pid = std::process::id();
 
     let temp = cache_dir.join(format!(
-        "{key}-{tag}.{pid}-{n}.tmp.jpg",
+        "{name}.{pid}-{n}.tmp.jpg",
         n = COUNT.fetch_add(1, Ordering::Relaxed)
     ));
 
