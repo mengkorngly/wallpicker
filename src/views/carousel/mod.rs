@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     env::home_dir,
     path::PathBuf,
     time::{Duration, Instant},
@@ -15,13 +15,18 @@ use crate::{
     wallpaper::{
         model::Wallpaper,
         scanner::scan,
-        thumbnail::{ThumbSize, ensure_thumbnail},
+        thumbnail::{
+            Thumb, ThumbSize, cache_key, ensure_thumbnail, nearest_pending, prune, thumb_name,
+        },
     },
 };
 
+mod browse;
+mod wallpaper;
+
 pub struct Carousel {
     wallpapers: Vec<Wallpaper>,
-    thumbs: Vec<Option<PathBuf>>,
+    thumbs: Vec<Thumb>,
     selected: usize,
     pos: f32,
     glide: Option<(f32, Instant)>,
@@ -32,6 +37,7 @@ pub struct Carousel {
 
 impl Carousel {
     pub const GLIDE: Duration = Duration::from_millis(220);
+
     pub fn new(dirs: Vec<PathBuf>, cx: &mut Context<Self>) -> Self {
         let cache_dir = home_dir().unwrap().join("Library/Caches/wallpicker");
 
@@ -45,7 +51,7 @@ impl Carousel {
 
             if this
                 .update(cx, |view, cx| {
-                    view.thumbs = vec![None; wallpapers.len()];
+                    view.thumbs = vec![Thumb::Pending; wallpapers.len()];
                     view.wallpapers = wallpapers.clone();
                     view.selected = wallpapers.len() / 2;
                     view.pos = view.selected as f32;
@@ -57,21 +63,59 @@ impl Carousel {
                 return;
             }
 
-            for (i, wp) in wallpapers.into_iter().enumerate() {
-                let cache = cache_dir.clone();
-                let src = wp.path.clone();
+            let cache = cache_dir.clone();
+            let paths: Vec<PathBuf> = wallpapers.iter().map(|wp| wp.path.clone()).collect();
 
+            cx.background_spawn(async move {
+                // NOTE: A folder that can't be read right now (e.g. an unplugged drive) has its
+                // thumbnails prune too!
+                //
+                // They're regenerated when it's back.
+                let keep: HashSet<String> = paths
+                    .iter()
+                    .filter_map(|p| cache_key(p).ok())
+                    .map(|key| thumb_name(&key, ThumbSize::Slide))
+                    .collect();
+
+                match prune(&cache, &keep) {
+                    Ok(0) => {}
+                    Ok(n) => log::info!("Pruned {n} stale thumbnails"),
+                    Err(e) => log::warn!("Could not prune thumbnails: {e}"),
+                }
+            })
+            .await;
+
+            loop {
+                // NOTE:
+                // Err: the view was dropped (picker closed).
+                // None: every thumbnail is done
+
+                let Ok(Some((idx, wp))) = this.update(cx, |view, _| {
+                    nearest_pending(&view.thumbs, view.selected)
+                        .map(|i| (i, view.wallpapers[i].clone()))
+                }) else {
+                    return;
+                };
+
+                let cache = cache_dir.clone();
                 let thumb = cx
-                    .background_executor()
-                    .spawn(async move { ensure_thumbnail(&wp, ThumbSize::Slide, &cache) })
+                    .background_spawn(
+                        async move { ensure_thumbnail(&wp, ThumbSize::Slide, &cache) },
+                    )
                     .await;
 
                 if this
                     .update(cx, |view, cx| {
-                        match thumb {
-                            Ok(path) => view.thumbs[i] = Some(path),
-                            Err(e) => log::warn!("Thumbnail {}: {e}", src.display()),
-                        }
+                        view.thumbs[idx] = match thumb {
+                            Ok(path) => Thumb::Ready(path),
+                            Err(e) => {
+                                log::warn!(
+                                    "Thumbnail {}: {e}",
+                                    view.wallpapers[idx].path.display()
+                                );
+                                Thumb::Failed
+                            }
+                        };
 
                         cx.notify();
                     })
@@ -82,6 +126,7 @@ impl Carousel {
             }
         })
         .detach();
+
         Self {
             wallpapers: vec![],
             thumbs: vec![],
@@ -92,62 +137,6 @@ impl Carousel {
             image_cache: RetainAllImageCache::new(cx),
             layout: Layout::default(),
         }
-    }
-
-    pub fn wallpapers(&self) -> &[Wallpaper] {
-        &self.wallpapers
-    }
-
-    pub fn selected_wallpaper(&self) -> Option<&Wallpaper> {
-        self.wallpapers.get(self.selected)
-    }
-
-    pub fn prev(&mut self, cx: &mut Context<Self>) {
-        if self.wallpapers.is_empty() || self.selected == 0 {
-            return;
-        }
-
-        self.selected -= 1;
-
-        self.notify_navigate(cx);
-    }
-
-    pub fn next(&mut self, cx: &mut Context<Self>) {
-        if self.wallpapers.is_empty() || self.selected == self.wallpapers.len() - 1 {
-            return;
-        }
-
-        self.selected += 1;
-
-        self.notify_navigate(cx);
-    }
-
-    pub fn select(&mut self, idx: usize, cx: &mut Context<Self>) {
-        assert!(
-            idx < self.wallpapers.len(),
-            "Select {idx} of {}",
-            self.wallpapers.len()
-        );
-
-        if idx != self.selected {
-            self.selected = idx;
-
-            let near = self.layout.max_offset() as f32 + 1.;
-            let distance = idx as f32 - self.pos;
-            if distance.abs() > near {
-                self.pos = idx as f32 - near * distance.signum();
-            }
-
-            self.notify_navigate(cx);
-        }
-    }
-
-    fn notify_navigate(&mut self, cx: &mut Context<Self>) {
-        assert!(self.selected < self.wallpapers.len());
-
-        self.glide = Some((self.pos, Instant::now()));
-
-        cx.notify();
     }
 
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
@@ -204,7 +193,7 @@ impl Render for Carousel {
             let to_drop = evict(&self.loaded, keep_lower, keep_higher);
 
             for i in to_drop {
-                if let Some(path) = &self.thumbs[i] {
+                if let Thumb::Ready(path) = &self.thumbs[i] {
                     let resource = Resource::Path(path.as_path().into());
 
                     self.image_cache
@@ -229,7 +218,7 @@ impl Render for Carousel {
                 let (w, h, left, top) = s.compute_size(vw, vh);
 
                 match &self.thumbs[i] {
-                    Some(path) => {
+                    Thumb::Ready(path) => {
                         self.loaded.insert(i);
 
                         slides.push(
@@ -246,7 +235,7 @@ impl Render for Carousel {
                                 .into_any_element(),
                         )
                     }
-                    None => slides.push(
+                    _ => slides.push(
                         div()
                             .bg(hsla(0., 0., 1., 0.06))
                             .absolute()
