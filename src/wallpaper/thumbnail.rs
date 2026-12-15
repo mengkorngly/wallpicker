@@ -9,6 +9,14 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Thumb {
+    Pending,
+    Ready(PathBuf),
+    /// `sips` failed
+    Failed,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThumbSize {
     Slide,
@@ -149,4 +157,16 @@ fn temp_pid(file: &str) -> Option<u32> {
 
     let (_, tail) = stem.rsplit_once('.')?;
     tail.split_once('-')?.0.parse().ok()
+}
+
+/// the `Pending` index closest to `selected`. On the tie, it's the left one.
+pub fn nearest_pending(thumbs: &[Thumb], selected: usize) -> Option<usize> {
+    assert!(thumbs.is_empty() || selected < thumbs.len());
+
+    thumbs
+        .iter()
+        .enumerate()
+        .filter(|(_, t)| **t == Thumb::Pending)
+        .min_by_key(|(idx, _)| (idx.abs_diff(selected), *idx))
+        .map(|(idx, _)| idx)
 }

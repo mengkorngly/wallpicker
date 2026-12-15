@@ -4,7 +4,7 @@ use tempfile::tempdir;
 use wallpicker::wallpaper::{
     model::Wallpaper,
     scanner::scan,
-    thumbnail::{ThumbSize, ensure_thumbnail, prune},
+    thumbnail::{Thumb, ThumbSize, ensure_thumbnail, nearest_pending, prune},
 };
 
 // NOTE: Helper function to create a wallpaper with a given width and height in the specific dir.
@@ -157,4 +157,54 @@ fn prune_empty() {
     // NOTE: No files creation
 
     assert_eq!(prune(cache.path(), &keep).unwrap(), 0);
+}
+
+#[test]
+fn nearest_selected_itself() {
+    let thumbs = [
+        Thumb::Pending,
+        Thumb::Pending,
+        Thumb::Pending,
+        Thumb::Failed,
+        Thumb::Pending,
+    ];
+    assert_eq!(nearest_pending(&thumbs, 2), Some(2));
+}
+
+#[test]
+fn nearest_skips_done() {
+    let thumbs = [
+        Thumb::Pending,
+        Thumb::Pending,
+        Thumb::Ready("a.jpg".into()),
+        Thumb::Failed,
+        Thumb::Pending,
+    ];
+
+    assert_eq!(nearest_pending(&thumbs, 2), Some(1));
+}
+
+#[test]
+fn nearest_tie_goes_left() {
+    let thumbs = [
+        Thumb::Pending,
+        Thumb::Ready("a.jpg".into()),
+        Thumb::Ready("b.jpg".into()),
+        Thumb::Ready("c.jpg".into()),
+        Thumb::Pending,
+    ];
+
+    assert_eq!(nearest_pending(&thumbs, 2), Some(0));
+}
+
+#[test]
+fn nearest_all_done() {
+    let thumbs = [Thumb::Ready("a.jpg".into()), Thumb::Failed];
+
+    assert_eq!(nearest_pending(&thumbs, 0), None);
+}
+
+#[test]
+fn nearest_empty() {
+    assert_eq!(nearest_pending(&[], 0), None);
 }
