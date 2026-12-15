@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeSet, HashSet},
     env::home_dir,
     path::PathBuf,
     time::{Duration, Instant},
@@ -10,17 +10,17 @@ use gpui::{
     ease_out_quint, hsla, img, prelude::*, px,
 };
 
-mod browse;
-mod wallpaper;
-
 use crate::{
     layout::{Layout, evict, slot::Slot, visible_range},
     wallpaper::{
         model::Wallpaper,
         scanner::scan,
-        thumbnail::{ThumbSize, ensure_thumbnail},
+        thumbnail::{ThumbSize, cache_key, ensure_thumbnail, prune, thumb_name},
     },
 };
+
+mod browse;
+mod wallpaper;
 
 pub struct Carousel {
     wallpapers: Vec<Wallpaper>,
@@ -35,6 +35,7 @@ pub struct Carousel {
 
 impl Carousel {
     pub const GLIDE: Duration = Duration::from_millis(220);
+
     pub fn new(dirs: Vec<PathBuf>, cx: &mut Context<Self>) -> Self {
         let cache_dir = home_dir().unwrap().join("Library/Caches/wallpicker");
 
@@ -59,6 +60,28 @@ impl Carousel {
             {
                 return;
             }
+
+            let cache = cache_dir.clone();
+            let paths: Vec<PathBuf> = wallpapers.iter().map(|wp| wp.path.clone()).collect();
+
+            cx.background_spawn(async move {
+                // NOTE: A folder that can't be read right now (e.g. an unplugged drive) has its
+                // thumbnails prune too!
+                //
+                // They're regenerated when it's back.
+                let keep: HashSet<String> = paths
+                    .iter()
+                    .filter_map(|p| cache_key(p).ok())
+                    .map(|key| thumb_name(&key, ThumbSize::Slide))
+                    .collect();
+
+                match prune(&cache, &keep) {
+                    Ok(0) => {}
+                    Ok(n) => log::info!("Pruned {n} stale thumbnails"),
+                    Err(e) => log::warn!("Could not prune thumbnails: {e}"),
+                }
+            })
+            .await;
 
             for (i, wp) in wallpapers.into_iter().enumerate() {
                 let cache = cache_dir.clone();

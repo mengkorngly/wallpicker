@@ -1,10 +1,10 @@
-use std::{fs, path::Path};
+use std::{collections::HashSet, fs, path::Path};
 
 use tempfile::tempdir;
 use wallpicker::wallpaper::{
     model::Wallpaper,
     scanner::scan,
-    thumbnail::{ThumbSize, ensure_thumbnail},
+    thumbnail::{ThumbSize, ensure_thumbnail, prune},
 };
 
 // NOTE: Helper function to create a wallpaper with a given width and height in the specific dir.
@@ -13,6 +13,11 @@ fn wallpaper_with(dir: &Path, w: u32, h: u32) -> Wallpaper {
         .save(dir.join("a.png"))
         .unwrap();
     scan(&[dir.into()]).remove(0)
+}
+
+// NOTE: Helper function to create and write empty contents
+fn touch(dir: &Path, name: &str) {
+    fs::write(dir.join(name), b"").unwrap();
 }
 
 #[test]
@@ -82,4 +87,74 @@ fn bad_input() {
 
     assert!(ensure_thumbnail(&wp, ThumbSize::Slide, cache.path()).is_err());
     assert_eq!(fs::read_dir(cache.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn prune_stale() {
+    let cache = tempdir().unwrap();
+    let own = "a-slide-1360.jpg";
+    let keep = HashSet::new();
+
+    touch(cache.path(), own);
+
+    assert_eq!(prune(cache.path(), &keep).unwrap(), 1);
+    assert!(!cache.path().join(own).exists());
+}
+
+#[test]
+fn prune_own_temp() {
+    let cache = tempdir().unwrap();
+    let own = format!("x-slide-1360.jpg.{}-0.tmp.jpg", std::process::id());
+    let keep = HashSet::new();
+
+    touch(cache.path(), &own);
+
+    assert_eq!(prune(cache.path(), &keep).unwrap(), 0);
+    assert!(cache.path().join(own).exists());
+}
+
+#[test]
+fn prune_keep_live() {
+    let cache = tempdir().unwrap();
+    let own = "a-slide-1360.jpg";
+    let keep = HashSet::from([own.to_string()]);
+
+    touch(cache.path(), own);
+
+    assert_eq!(prune(cache.path(), &keep).unwrap(), 0);
+    assert!(cache.path().join(own).exists());
+}
+
+#[test]
+fn prune_other_pid_temp() {
+    let cache = tempdir().unwrap();
+    let other = "x-slide-1360.jpg.1-0.tmp.jpg";
+    let keep = HashSet::new();
+
+    touch(cache.path(), other);
+
+    assert_eq!(prune(cache.path(), &keep).unwrap(), 1);
+    assert!(!cache.path().join(other).exists());
+}
+
+#[test]
+fn prune_ignore_other_files() {
+    let cache = tempdir().unwrap();
+    let other = "other.txt";
+    let keep = HashSet::new();
+
+    touch(cache.path(), other);
+
+    assert_eq!(prune(cache.path(), &keep).unwrap(), 0);
+    assert!(cache.path().join(other).exists());
+}
+
+#[test]
+fn prune_empty() {
+    let cache = tempdir().unwrap();
+    let keep = HashSet::new();
+
+    // NOTE: No files creation
+
+    assert_eq!(prune(cache.path(), &keep).unwrap(), 0);
 }
