@@ -10,6 +10,9 @@ use gpui::{
     ease_out_quint, hsla, img, prelude::*, px,
 };
 
+mod browse;
+mod wallpaper;
+
 use crate::{
     layout::{Layout, evict, slot::Slot, visible_range},
     wallpaper::{
@@ -82,6 +85,7 @@ impl Carousel {
             }
         })
         .detach();
+
         Self {
             wallpapers: vec![],
             thumbs: vec![],
@@ -92,62 +96,6 @@ impl Carousel {
             image_cache: RetainAllImageCache::new(cx),
             layout: Layout::default(),
         }
-    }
-
-    pub fn wallpapers(&self) -> &[Wallpaper] {
-        &self.wallpapers
-    }
-
-    pub fn selected_wallpaper(&self) -> Option<&Wallpaper> {
-        self.wallpapers.get(self.selected)
-    }
-
-    pub fn prev(&mut self, cx: &mut Context<Self>) {
-        if self.wallpapers.is_empty() || self.selected == 0 {
-            return;
-        }
-
-        self.selected -= 1;
-
-        self.notify_navigate(cx);
-    }
-
-    pub fn next(&mut self, cx: &mut Context<Self>) {
-        if self.wallpapers.is_empty() || self.selected == self.wallpapers.len() - 1 {
-            return;
-        }
-
-        self.selected += 1;
-
-        self.notify_navigate(cx);
-    }
-
-    pub fn select(&mut self, idx: usize, cx: &mut Context<Self>) {
-        assert!(
-            idx < self.wallpapers.len(),
-            "Select {idx} of {}",
-            self.wallpapers.len()
-        );
-
-        if idx != self.selected {
-            self.selected = idx;
-
-            let near = self.layout.max_offset() as f32 + 1.;
-            let distance = idx as f32 - self.pos;
-            if distance.abs() > near {
-                self.pos = idx as f32 - near * distance.signum();
-            }
-
-            self.notify_navigate(cx);
-        }
-    }
-
-    fn notify_navigate(&mut self, cx: &mut Context<Self>) {
-        assert!(self.selected < self.wallpapers.len());
-
-        self.glide = Some((self.pos, Instant::now()));
-
-        cx.notify();
     }
 
     pub fn set_layout(&mut self, layout: Layout, cx: &mut Context<Self>) {
