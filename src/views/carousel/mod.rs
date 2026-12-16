@@ -218,7 +218,7 @@ impl Render for Carousel {
                 let (w, h, left, top) = s.compute_size(vw, vh);
 
                 match &self.thumbs[i] {
-                    Thumb::Ready(path) => {
+                    Thumb::Ready(path) if self.glide.is_none() || self.loaded.contains(&i) => {
                         self.loaded.insert(i);
 
                         slides.push(
