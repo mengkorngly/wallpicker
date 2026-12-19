@@ -2,7 +2,10 @@
 name = "wallpicker"
 version = "0.1.0"
 edition = "2024"
-description = "wallpaper picker"
+description = "A keyboard-driven wallpaper picker for macOS"
+repository = "https://github.com/mengkorngly/wallpicker"
+license = "MIT"
+publish = false
 
 [dependencies]
 blake3 = "1.8.9"
