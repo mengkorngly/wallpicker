@@ -5,9 +5,17 @@ APP     := target/release/Wallpicker.app
 ICONSET := target/AppIcon.iconset
 ICNS    := target/AppIcon.icns
 
+BIN       := target/release/wallpicker
+UNIVERSAL := target/universal/wallpicker
+DIST_APP  := target/universal/Wallpicker.app
+ZIP       := target/Wallpicker-$(VERSION).zip
+
+# Oldest macOS the binary runs on. Keep in step with LSMinimumSystemVersion in Info.plist.
+export MACOSX_DEPLOYMENT_TARGET := 13.0
+
 .DEFAULT_GOAL := help
 
-.PHONY: help watch test clean watch-debug watch-release bundle release
+.PHONY: help watch test clean watch-debug watch-release bundle release app dist universal
 
 help: ## make help - Display this help message
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z_-]+:.*## / {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2} /^## / {printf "\n\033[1m%s\033[0m\n", substr($$0, 4)}' $(MAKEFILE_LIST)
@@ -36,14 +44,30 @@ ci: ## Run the same checks as CI
 clean: ## Clean up built cache
 	cargo clean
 
-bundle: release $(ICNS) ## Build Wallpicker.app
+bundle: release ## Build Wallpicker.app for this Mac
+	$(MAKE) app
+
+dist: universal ## Build the universal Wallpicker.app and zip it for a release
+	$(MAKE) app BIN=$(UNIVERSAL) APP=$(DIST_APP)
+	rm -f $(ZIP)
+	ditto -c -k --keepParent --norsrc --noextattr $(DIST_APP) $(ZIP)
+
+app: $(ICNS)
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
-	install -m 755 target/release/wallpicker $(APP)/Contents/MacOS/wallpicker
+	install -m 755 $(BIN) $(APP)/Contents/MacOS/wallpicker
 	install -m 644 $(ICNS) $(APP)/Contents/Resources/AppIcon.icns
 	sed 's|@VERSION@|$(VERSION)|g' assets/Info.plist > $(APP)/Contents/Info.plist
 	plutil -lint $(APP)/Contents/Info.plist
 	codesign --force --sign - $(APP)
+
+universal:
+	cargo build --release --target aarch64-apple-darwin
+	cargo build --release --target x86_64-apple-darwin
+	mkdir -p $(dir $(UNIVERSAL))
+	lipo -create -output $(UNIVERSAL) \
+		target/aarch64-apple-darwin/release/wallpicker \
+		target/x86_64-apple-darwin/release/wallpicker
 
 $(ICNS): assets/AppIcon.svg
 	rm -rf $(ICONSET) && mkdir -p $(ICONSET)
