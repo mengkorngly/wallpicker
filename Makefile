@@ -2,6 +2,9 @@ SHELL := /bin/bash
 VERSION := $(shell sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 APP     := target/release/Wallpicker.app
 
+ICONSET := target/AppIcon.iconset
+ICNS    := target/AppIcon.icns
+
 .DEFAULT_GOAL := help
 
 .PHONY: help watch test clean watch-debug watch-release bundle release
@@ -33,11 +36,21 @@ ci: ## Run the same checks as CI
 clean: ## Clean up built cache
 	cargo clean
 
-bundle: release ## Build Wallpicker.app
+bundle: release $(ICNS) ## Build Wallpicker.app
 	rm -rf $(APP)
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources
 	install -m 755 target/release/wallpicker $(APP)/Contents/MacOS/wallpicker
+	install -m 644 $(ICNS) $(APP)/Contents/Resources/AppIcon.icns
 	sed 's|@VERSION@|$(VERSION)|g' assets/Info.plist > $(APP)/Contents/Info.plist
 	plutil -lint $(APP)/Contents/Info.plist
 	codesign --force --sign - $(APP)
 
+$(ICNS): assets/AppIcon.svg
+	rm -rf $(ICONSET) && mkdir -p $(ICONSET)
+	sips -s format png $< --out $(ICONSET)/base.png >/dev/null
+	for s in 16 32 128 256 512; do \
+		sips -z $$s $$s $(ICONSET)/base.png --out $(ICONSET)/icon_$${s}x$${s}.png >/dev/null; \
+		sips -z $$((s*2)) $$((s*2)) $(ICONSET)/base.png --out $(ICONSET)/icon_$${s}x$${s}@2x.png >/dev/null; \
+	done
+	rm $(ICONSET)/base.png
+	iconutil -c icns $(ICONSET) -o $@
