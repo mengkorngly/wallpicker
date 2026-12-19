@@ -59,6 +59,7 @@ app: $(ICNS)
 	install -m 644 $(ICNS) $(APP)/Contents/Resources/AppIcon.icns
 	sed 's|@VERSION@|$(VERSION)|g' assets/Info.plist > $(APP)/Contents/Info.plist
 	plutil -lint $(APP)/Contents/Info.plist
+	install -m 644 LICENSE LICENSE-lucide $(APP)/Contents/Resources/
 	codesign --force --sign - $(APP)
 
 universal:
