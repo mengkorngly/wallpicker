@@ -13,7 +13,16 @@ use crate::{
 };
 
 pub fn run() -> std::io::Result<()> {
-    gpui_platform::application().run(|cx: &mut App| {
+    let app = gpui_platform::application();
+
+    // Launching "Wallpicker" again while it runs, sends a reopen event instead of starting a second copy.
+    app.on_reopen(|cx| {
+        if cx.windows().is_empty() {
+            open_picker(cx);
+        }
+    });
+
+    app.run(|cx: &mut App| {
         let config = match Config::load() {
             Ok(config) => config,
             Err(e) => {
