@@ -100,6 +100,7 @@ targets.
 - The app and menu bar icons use the `image-sparkles` icon from
   [Lucide](https://lucide.dev), licensed under the ISC License. See
   [LICENSE-lucide](LICENSE-lucide).
+- Thanks to [vyrx-dev/Wallpapers](https://github.com/vyrx-dev/Wallpapers) for a beautiful collection of wallpapers to pick from.
 
 ## License
 
