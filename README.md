@@ -18,6 +18,16 @@ and Intel Macs.
 2. Unzip it and drag **Wallpicker.app** into your **Applications** folder.
 3. Open Wallpicker from Applications.
 
+### Homebrew
+
+```bash
+brew trust --cask mengkorngly/tap/wallpicker
+brew install --cask mengkorngly/tap/wallpicker
+```
+
+Homebrew asks you to trust a cask from a third-party tap before it installs it.
+The first launch still shows the "Wallpicker" Not Opened warning; allow it as described below.
+
 ### "Wallpicker" Not Opened
 
 Wallpicker is free and not signed with a paid Apple Developer ID, so the first
