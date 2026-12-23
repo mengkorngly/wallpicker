@@ -1,7 +1,7 @@
 use futures::stream::StreamExt;
 use global_hotkey::hotkey::HotKey;
 use gpui::{App, Global};
-use std::sync::Arc;
+use std::{collections::HashMap, sync::Arc};
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
     menu::{
@@ -11,15 +11,27 @@ use tray_icon::{
 };
 
 use crate::{
-    app::toggle_picker,
+    app::{reload, toggle_picker},
     config::Config,
     platform::{launch_at_login, set_launch_at_login},
 };
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum TrayAction {
+    OpenPicker,
+    OpenConfig,
+    ReloadConfig,
+    ToggleLaunchAtLogin,
+    Quit,
+}
+
 struct Tray {
     _icon: TrayIcon,
     open: MenuItem,
+    login: CheckMenuItem,
+    actions: HashMap<MenuId, TrayAction>,
 }
+
 impl Global for Tray {}
 
 pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
@@ -27,12 +39,12 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
 
     let open = MenuItem::new("Open Picker", true, accel);
     let config = MenuItem::new("Open Config", true, None);
-    let reload = MenuItem::new("Reload Config", true, None);
+    let reload_config = MenuItem::new("Reload Config", true, None);
     let login = CheckMenuItem::new("Launch at Login", true, launch_at_login(), None);
     let sep = PredefinedMenuItem::separator();
     let quit = MenuItem::new("Quit Wallpicker", true, None);
 
-    let menu = Menu::with_items(&[&open, &config, &reload, &login, &sep, &quit])
+    let menu = Menu::with_items(&[&open, &config, &reload_config, &login, &sep, &quit])
         .expect("a new menu accepts new items");
 
     let tray = TrayIconBuilder::new()
@@ -43,13 +55,28 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
 
     let (sender, mut receiver) = futures::channel::mpsc::unbounded::<MenuId>();
 
-    let open_id = open.id().clone();
-    let config_id = config.id().clone();
-    let login_id = login.id().clone();
-    let reload_id = reload.id().clone();
-    let quit_id = quit.id().clone();
+    let items = [
+        (open.id(), TrayAction::OpenPicker),
+        (config.id(), TrayAction::OpenConfig),
+        (login.id(), TrayAction::ToggleLaunchAtLogin),
+        (reload_config.id(), TrayAction::ReloadConfig),
+        (quit.id(), TrayAction::Quit),
+    ];
 
-    cx.set_global(Tray { _icon: tray, open });
+    let count = items.len();
+    let actions: HashMap<_, _> = items
+        .into_iter()
+        .map(|(id, action)| (id.clone(), action))
+        .collect();
+
+    assert_eq!(actions.len(), count, "menu ids must be unique");
+
+    cx.set_global(Tray {
+        _icon: tray,
+        open,
+        login,
+        actions,
+    });
 
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
         let _ = sender.unbounded_send(e.id);
@@ -57,24 +84,29 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
 
     cx.spawn(async move |cx| {
         while let Some(id) = receiver.next().await {
-            cx.update(|cx| {
-                if id == open_id {
-                    toggle_picker(cx);
-                } else if id == config_id {
-                    Config::open();
-                } else if id == login_id {
-                    toggle_launch_at_login(&login);
-                } else if id == reload_id {
-                    crate::app::reload(cx);
-                } else if id == quit_id {
-                    cx.quit();
-                }
-            });
+            cx.update(|cx| handle_click(cx, &id));
         }
     })
     .detach();
 
     Ok(())
+}
+
+fn handle_click(cx: &mut App, id: &MenuId) {
+    let tray = cx.global::<Tray>();
+
+    let Some(action) = tray.actions.get(id).cloned() else {
+        log::warn!("Menu item without an action: {id:?}");
+        return;
+    };
+
+    match action {
+        TrayAction::OpenPicker => toggle_picker(cx),
+        TrayAction::OpenConfig => Config::open(),
+        TrayAction::ReloadConfig => reload(cx),
+        TrayAction::ToggleLaunchAtLogin => toggle_launch_at_login(&tray.login),
+        TrayAction::Quit => cx.quit(),
+    }
 }
 
 fn toggle_launch_at_login(item: &CheckMenuItem) {

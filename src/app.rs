@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use gpui::{
     App, AppContext, KeyBinding, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
     WindowOptions,
@@ -7,7 +9,7 @@ use crate::{
     config::Config,
     entities::AppState,
     hotkey,
-    platform::{cover_menu_bar, hide_from_dock},
+    platform::{cover_menu_bar, hide_from_dock, set_wallpaper},
     tray,
     views::{action::*, root::RootView},
 };
@@ -160,4 +162,13 @@ pub fn close_picker(window: &mut Window, cx: &mut App) {
     window.remove_window();
     // hide after gpui has closed the window
     cx.spawn(async move |cx| cx.update(|cx| cx.hide())).detach();
+}
+
+/// Set the wallpaper on every screen
+/// The picker and the tray both go through here.
+pub fn apply_wallpaper(path: &Path) {
+    match set_wallpaper(path) {
+        Ok(()) => log::info!("New wallpaper set: {}", path.display()),
+        Err(e) => log::error!("Could not set wallpaper: {e}"),
+    }
 }

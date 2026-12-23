@@ -6,10 +6,9 @@ use gpui::{
 mod search;
 
 use crate::{
-    app::close_picker,
+    app::{apply_wallpaper, close_picker},
     entities::AppState,
     layout::HEIGHT,
-    platform::set_wallpaper,
     views::{action::*, carousel::Carousel},
 };
 
@@ -56,10 +55,7 @@ impl RootView {
 
         close_picker(window, cx);
 
-        match set_wallpaper(&path) {
-            Ok(()) => log::info!("New wallpaper set: {}", path.display()),
-            Err(e) => log::error!("Could not set wallpaper: {e}"),
-        }
+        apply_wallpaper(&path);
     }
 }
 
