@@ -58,7 +58,7 @@ impl RootView {
 
         close_picker(window, cx);
 
-        apply_wallpaper(&path);
+        apply_wallpaper(cx, &path);
     }
 }
 

@@ -13,6 +13,7 @@ use crate::{
     platform::{cover_menu_bar, hide_from_dock, set_wallpaper},
     tray,
     views::{action::*, root::RootView},
+    wallpaper::{random::pick, scanner::scan},
 };
 
 pub fn run() -> std::io::Result<()> {
@@ -45,6 +46,7 @@ pub fn run() -> std::io::Result<()> {
         cx.set_global(AppState {
             config,
             is_fallback: config_problem.is_some(),
+            last_wallpaper: None,
         });
         cx.on_action(|_: &Quit, cx| cx.quit());
 
@@ -98,10 +100,9 @@ pub fn reload(cx: &mut App) {
     let problem = use_hotkey(cx, config.hotkey);
     tray::set_problem(cx, problem);
 
-    cx.set_global(AppState {
-        config,
-        is_fallback: false,
-    });
+    let state = cx.global_mut::<AppState>();
+    state.is_fallback = false;
+    state.config = config;
 }
 
 /// Switch to `hotkey`, or say why that didn't work.
@@ -175,9 +176,35 @@ pub fn close_picker(window: &mut Window, cx: &mut App) {
 
 /// Set the wallpaper on every screen
 /// The picker and the tray both go through here.
-pub fn apply_wallpaper(path: &Path) {
+pub fn apply_wallpaper(cx: &mut App, path: &Path) {
     match set_wallpaper(path) {
-        Ok(()) => log::info!("New wallpaper set: {}", path.display()),
+        Ok(()) => {
+            log::info!("New wallpaper set: {}", path.display());
+            cx.global_mut::<AppState>().last_wallpaper = Some(path.to_path_buf());
+        }
         Err(e) => log::error!("Could not set wallpaper: {e}"),
     }
+}
+
+/// Apply a random wallpaper from the configured folders
+pub fn random_wallpaper(cx: &mut App) {
+    // pick up the config changes.
+    reload(cx);
+
+    let dirs = cx.global::<AppState>().config.folders.clone();
+
+    cx.spawn(async move |cx| {
+        let wallpapers = cx.background_spawn(async move { scan(&dirs) }).await;
+
+        cx.update(|cx| {
+            // Read after the scan, so quick clicks don't repeat a wallpaper.
+            let last = cx.global::<AppState>().last_wallpaper.as_deref();
+
+            match pick(&wallpapers, last, &mut fastrand::Rng::new()) {
+                Some(wallpaper) => apply_wallpaper(cx, &wallpaper.path),
+                None => log::warn!("No wallpapers found, nothing to pick from!"),
+            };
+        })
+    })
+    .detach();
 }
