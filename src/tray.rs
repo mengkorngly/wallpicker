@@ -30,14 +30,15 @@ struct Tray {
     open: MenuItem,
     login: CheckMenuItem,
     actions: HashMap<MenuId, TrayAction>,
+    menu: Menu,
+    /// Only in `menu` while there is a problem to show
+    problem: MenuItem,
 }
 
 impl Global for Tray {}
 
-pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
-    let accel = hotkey.into_string().parse::<Accelerator>().ok();
-
-    let open = MenuItem::new("Open Picker", true, accel);
+pub fn install(cx: &mut App) -> tray_icon::Result<()> {
+    let open = MenuItem::new("Open Picker", true, None);
     let config = MenuItem::new("Open Config", true, None);
     let reload_config = MenuItem::new("Reload Config", true, None);
     let login = CheckMenuItem::new("Launch at Login", true, launch_at_login(), None);
@@ -48,16 +49,18 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
         .expect("a new menu accepts new items");
 
     let tray = TrayIconBuilder::new()
-        .with_menu(Box::new(menu))
+        .with_menu(Box::new(menu.clone()))
         .with_icon_templated(load_icon())
         .with_tooltip("Wallpicker")
         .build()?;
 
     let (sender, mut receiver) = futures::channel::mpsc::unbounded::<MenuId>();
 
+    let problem = MenuItem::new("", true, None);
     let items = [
         (open.id(), TrayAction::OpenPicker),
         (config.id(), TrayAction::OpenConfig),
+        (problem.id(), TrayAction::OpenConfig),
         (login.id(), TrayAction::ToggleLaunchAtLogin),
         (reload_config.id(), TrayAction::ReloadConfig),
         (quit.id(), TrayAction::Quit),
@@ -76,6 +79,8 @@ pub fn install(cx: &mut App, hotkey: HotKey) -> tray_icon::Result<()> {
         open,
         login,
         actions,
+        menu,
+        problem,
     });
 
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -140,5 +145,30 @@ pub fn set_hotkey(cx: &App, hotkey: HotKey) {
 
     if let Err(e) = tray.open.set_accelerator(accel) {
         log::warn!("Could not update menu shortcut: {e}");
+    }
+}
+
+pub fn set_problem(cx: &mut App, problem: Option<String>) {
+    let Some(tray) = cx.try_global::<Tray>() else {
+        return;
+    };
+
+    let shown = tray
+        .menu
+        .items()
+        .iter()
+        .any(|item| item.id() == tray.problem.id());
+
+    let result = match problem {
+        Some(text) => {
+            tray.problem.set_text(format!("⚠️ {text}"));
+            if shown { Ok(()) } else { tray.menu.insert(&tray.problem, 0) }
+        }
+        None if shown => tray.menu.remove(&tray.problem),
+        None => Ok(()),
+    };
+
+    if let Err(e) = result {
+        log::warn!("Could not update the problem in the menu: {e}");
     }
 }

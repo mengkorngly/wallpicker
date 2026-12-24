@@ -46,6 +46,11 @@ impl Config {
         Ok(config)
     }
 
+    /// The shipped default config, used when the user's file can't be loaded at launch
+    pub fn fallback() -> Self {
+        Self::parse(DEFAULT_CONFIG_TEMPLATE).expect("the default config is valid")
+    }
+
     pub fn parse(raw: &str) -> Result<Self, ConfigError> {
         let mut config: Self = toml::from_str(raw)?;
 
@@ -114,6 +119,31 @@ impl std::fmt::Display for ConfigError {
                 write!(fmt, "Could not access {}: {source}", path.display())
             }
         }
+    }
+}
+
+impl ConfigError {
+    /// Max config error on the tray menu.
+    pub const SUMMARY_MAX: usize = 40;
+
+    /// One short line for a menu item
+    pub fn summary(&self) -> String {
+        let detail = match self {
+            Self::Parse(e) => e.message().lines().next().unwrap_or_default().to_string(),
+            Self::Invalid(msg) => msg.clone(),
+            Self::Io { .. } => return "Could not read config.toml".into(),
+        };
+
+        let text = format!("Config: {detail}");
+
+        if text.chars().count() <= Self::SUMMARY_MAX {
+            return text;
+        }
+
+        text.chars()
+            .take(Self::SUMMARY_MAX - 1)
+            .chain(['…'])
+            .collect()
     }
 }
 

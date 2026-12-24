@@ -38,7 +38,7 @@ pub struct Carousel {
 impl Carousel {
     pub const GLIDE: Duration = Duration::from_millis(220);
 
-    pub fn new(dirs: Vec<PathBuf>, cx: &mut Context<Self>) -> Self {
+    pub fn new(dirs: Vec<PathBuf>, prune_cache: bool, cx: &mut Context<Self>) -> Self {
         let cache_dir = home_dir().unwrap().join("Library/Caches/wallpicker");
 
         cx.spawn(async move |this, cx| {
@@ -67,6 +67,10 @@ impl Carousel {
             let paths: Vec<PathBuf> = wallpapers.iter().map(|wp| wp.path.clone()).collect();
 
             cx.background_spawn(async move {
+                if !prune_cache {
+                    return;
+                }
+
                 // NOTE: A folder that can't be read right now (e.g. an unplugged drive) has its
                 // thumbnails prune too!
                 //
