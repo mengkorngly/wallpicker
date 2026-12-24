@@ -11,7 +11,7 @@ use tray_icon::{
 };
 
 use crate::{
-    app::{reload, toggle_picker},
+    app::{random_wallpaper, reload, toggle_picker},
     config::Config,
     platform::{launch_at_login, set_launch_at_login},
 };
@@ -19,6 +19,7 @@ use crate::{
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum TrayAction {
     OpenPicker,
+    RandomWallpaper,
     OpenConfig,
     ReloadConfig,
     ToggleLaunchAtLogin,
@@ -39,13 +40,14 @@ impl Global for Tray {}
 
 pub fn install(cx: &mut App) -> tray_icon::Result<()> {
     let open = MenuItem::new("Open Picker", true, None);
+    let random = MenuItem::new("Random Wallpaper", true, None);
     let config = MenuItem::new("Open Config", true, None);
     let reload_config = MenuItem::new("Reload Config", true, None);
     let login = CheckMenuItem::new("Launch at Login", true, launch_at_login(), None);
     let sep = PredefinedMenuItem::separator();
     let quit = MenuItem::new("Quit Wallpicker", true, None);
 
-    let menu = Menu::with_items(&[&open, &config, &reload_config, &login, &sep, &quit])
+    let menu = Menu::with_items(&[&open, &random, &config, &reload_config, &login, &sep, &quit])
         .expect("a new menu accepts new items");
 
     let tray = TrayIconBuilder::new()
@@ -59,6 +61,7 @@ pub fn install(cx: &mut App) -> tray_icon::Result<()> {
     let problem = MenuItem::new("", true, None);
     let items = [
         (open.id(), TrayAction::OpenPicker),
+        (random.id(), TrayAction::RandomWallpaper),
         (config.id(), TrayAction::OpenConfig),
         (problem.id(), TrayAction::OpenConfig),
         (login.id(), TrayAction::ToggleLaunchAtLogin),
@@ -107,6 +110,7 @@ fn handle_click(cx: &mut App, id: &MenuId) {
 
     match action {
         TrayAction::OpenPicker => toggle_picker(cx),
+        TrayAction::RandomWallpaper => random_wallpaper(cx),
         TrayAction::OpenConfig => Config::open(),
         TrayAction::ReloadConfig => reload(cx),
         TrayAction::ToggleLaunchAtLogin => toggle_launch_at_login(&tray.login),
