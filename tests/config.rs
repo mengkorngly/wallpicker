@@ -113,3 +113,21 @@ fn parse_missing_hotkey() {
 
     assert_eq!(config.hotkey.id(), default_hotkey().id());
 }
+
+#[test]
+fn fallback_is_valid() {
+    assert!(!Config::fallback().folders.is_empty());
+}
+
+#[test]
+fn summary_is_short() {
+    let input = r#"
+        folders = ["/tmp"]
+        folder = ["/tmp"]
+    "#;
+
+    let summary = Config::parse(input).unwrap_err().summary();
+
+    assert_eq!(summary, "Config: unknown field `folder`, expecte…");
+    assert_eq!(summary.chars().count(), ConfigError::SUMMARY_MAX);
+}

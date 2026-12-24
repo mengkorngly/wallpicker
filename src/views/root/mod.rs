@@ -24,8 +24,11 @@ impl RootView {
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
 
-        let dirs = cx.global::<AppState>().config.folders.clone();
-        let carousel = cx.new(|cx| Carousel::new(dirs, cx));
+        let state = cx.global::<AppState>();
+        let dirs = state.config.folders.clone();
+        // The default folders aren't the user's, so their thumbnails must stay.
+        let prune_cache = !state.is_fallback;
+        let carousel = cx.new(|cx| Carousel::new(dirs, prune_cache, cx));
 
         Self {
             focus_handle,

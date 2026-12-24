@@ -9,19 +9,18 @@ use crate::app::toggle_picker;
 
 struct HotKeys {
     manager: GlobalHotKeyManager,
-    current: HotKey,
+    /// `None` until a hotkey could be registered
+    current: Option<HotKey>,
 }
 impl Global for HotKeys {}
 
-/// Register the app's global hotkey
-pub fn register(cx: &mut App, hotkey: HotKey) -> Result<()> {
+/// Start listening for global hotkeys. Call `replace` to register one.
+pub fn install(cx: &mut App) -> Result<()> {
     let manager = GlobalHotKeyManager::new()?;
-
-    manager.register(hotkey)?;
 
     cx.set_global(HotKeys {
         manager,
-        current: hotkey,
+        current: None,
     });
 
     let (sender, mut receiver) = futures::channel::mpsc::unbounded::<()>();
@@ -47,16 +46,19 @@ pub fn register(cx: &mut App, hotkey: HotKey) -> Result<()> {
 pub fn replace(cx: &mut App, new: HotKey) -> Result<()> {
     let hotkeys = cx.global_mut::<HotKeys>();
 
-    if new == hotkeys.current {
+    if hotkeys.current == Some(new) {
         return Ok(());
     }
 
     hotkeys.manager.register(new)?;
-    if let Err(e) = hotkeys.manager.unregister(hotkeys.current) {
-        log::warn!("Could not unregister {}: {e}", hotkeys.current);
+    log::info!("hotkey: {new}");
+
+    if let Some(old) = hotkeys.current.replace(new)
+        && let Err(e) = hotkeys.manager.unregister(old)
+    {
+        log::warn!("Could not unregister {old}: {e}");
     }
 
-    hotkeys.current = new;
     Ok(())
 }
 

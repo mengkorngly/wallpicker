@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use global_hotkey::hotkey::HotKey;
 use gpui::{
     App, AppContext, KeyBinding, Window, WindowBackgroundAppearance, WindowBounds, WindowKind,
     WindowOptions,
@@ -25,12 +26,11 @@ pub fn run() -> std::io::Result<()> {
     });
 
     app.run(|cx: &mut App| {
-        let config = match Config::load() {
-            Ok(config) => config,
+        let (config, config_problem) = match Config::load() {
+            Ok(config) => (config, None),
             Err(e) => {
-                log::error!("{e}");
-                cx.quit();
-                return;
+                log::error!("{e}, using the default config");
+                (Config::fallback(), Some(e.summary()))
             }
         };
 
@@ -42,7 +42,10 @@ pub fn run() -> std::io::Result<()> {
             config.folders.len()
         );
 
-        cx.set_global(AppState { config });
+        cx.set_global(AppState {
+            config,
+            is_fallback: config_problem.is_some(),
+        });
         cx.on_action(|_: &Quit, cx| cx.quit());
 
         cx.bind_keys([
@@ -61,53 +64,59 @@ pub fn run() -> std::io::Result<()> {
             KeyBinding::new("escape", ExitSearch, Some("Search")),
         ]);
 
-        if let Err(e) = hotkey::register(cx, hotkey) {
-            log::error!("Could not register {hotkey}: {e}");
+        if let Err(e) = hotkey::install(cx) {
+            log::error!("Could not listen for hotkey: {e}");
 
             cx.quit();
             return;
         }
 
-        if let Err(e) = tray::install(cx, hotkey) {
+        if let Err(e) = tray::install(cx) {
             log::warn!("Could not install menu bar icon: {e}");
         }
 
+        let hotkey_problem = use_hotkey(cx, hotkey);
+        tray::set_problem(cx, config_problem.or(hotkey_problem));
+
         hide_from_dock();
-        log::info!("ready, press {hotkey} to open the picker");
+        log::info!("ready");
     });
 
     Ok(())
 }
 
 pub fn reload(cx: &mut App) {
-    let mut config = match Config::load() {
+    let config = match Config::load() {
         Ok(config) => config,
         Err(e) => {
             log::warn!("Config not reloaded, keeping the previous one: {e}");
+            tray::set_problem(cx, Some(e.summary()));
             return;
         }
     };
 
-    let hotkey_old = cx.global::<AppState>().config.hotkey;
+    let problem = use_hotkey(cx, config.hotkey);
+    tray::set_problem(cx, problem);
 
-    if config.hotkey != hotkey_old {
-        match hotkey::replace(cx, config.hotkey) {
-            Ok(()) => {
-                tray::set_hotkey(cx, config.hotkey);
-                log::info!("hotkey changed {hotkey_old} -> {}", config.hotkey)
-            }
-            Err(e) => {
-                log::warn!(
-                    "Could not register {}: {e}, keeping {hotkey_old}",
-                    config.hotkey
-                );
+    cx.set_global(AppState {
+        config,
+        is_fallback: false,
+    });
+}
 
-                config.hotkey = hotkey_old;
-            }
+/// Switch to `hotkey`, or say why that didn't work.
+/// The previous hotkey stays active on failure.
+fn use_hotkey(cx: &mut App, hotkey: HotKey) -> Option<String> {
+    match hotkey::replace(cx, hotkey) {
+        Ok(()) => {
+            tray::set_hotkey(cx, hotkey);
+            None
+        }
+        Err(e) => {
+            log::warn!("Could not register {hotkey}: {e}");
+            Some(format!("Could not use the shortcut {hotkey}"))
         }
     }
-
-    cx.set_global(AppState { config });
 }
 
 fn open_picker(cx: &mut App) {
