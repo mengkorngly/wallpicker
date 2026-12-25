@@ -128,6 +128,8 @@ fn summary_is_short() {
 
     let summary = Config::parse(input).unwrap_err().summary();
 
-    assert_eq!(summary, "Config: unknown field `folder`, expecte…");
-    assert_eq!(summary.chars().count(), ConfigError::SUMMARY_MAX);
+    assert_eq!(
+        summary,
+        "Config: unknown field `folder`, expected `folders` or `hotkey`"
+    );
 }

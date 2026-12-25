@@ -13,7 +13,7 @@ use crate::{
     platform::{cover_menu_bar, hide_from_dock, set_wallpaper},
     tray,
     views::{action::*, root::RootView},
-    wallpaper::{random::pick, scanner::scan},
+    wallpaper::{history::History, random::pick, scanner::scan},
 };
 
 pub fn run() -> std::io::Result<()> {
@@ -46,7 +46,7 @@ pub fn run() -> std::io::Result<()> {
         cx.set_global(AppState {
             config,
             is_fallback: config_problem.is_some(),
-            last_wallpaper: None,
+            history: History::load(&History::path()),
         });
         cx.on_action(|_: &Quit, cx| cx.quit());
 
@@ -79,6 +79,7 @@ pub fn run() -> std::io::Result<()> {
 
         let hotkey_problem = use_hotkey(cx, hotkey);
         tray::set_problem(cx, config_problem.or(hotkey_problem));
+        tray::update_recent(cx);
 
         hide_from_dock();
         log::info!("ready");
@@ -177,13 +178,28 @@ pub fn close_picker(window: &mut Window, cx: &mut App) {
 /// Set the wallpaper on every screen
 /// The picker and the tray both go through here.
 pub fn apply_wallpaper(cx: &mut App, path: &Path) {
-    match set_wallpaper(path) {
-        Ok(()) => {
-            log::info!("New wallpaper set: {}", path.display());
-            cx.global_mut::<AppState>().last_wallpaper = Some(path.to_path_buf());
-        }
-        Err(e) => log::error!("Could not set wallpaper: {e}"),
+    if !path.is_file() {
+        log::error!("Wallpaper is missing: {}", path.display());
+        tray::update_recent(cx);
+
+        return;
     }
+
+    if let Err(e) = set_wallpaper(path) {
+        log::error!("Could not set wallpaper: {e}");
+        return;
+    }
+
+    log::info!("New wallpaper set: {}", path.display());
+
+    let history = &mut cx.global_mut::<AppState>().history;
+    history.push(path.to_path_buf());
+
+    if let Err(e) = history.save(&History::path()) {
+        log::warn!("Could not save the history: {e}");
+    }
+
+    tray::update_recent(cx);
 }
 
 /// Apply a random wallpaper from the configured folders
@@ -198,7 +214,7 @@ pub fn random_wallpaper(cx: &mut App) {
 
         cx.update(|cx| {
             // Read after the scan, so quick clicks don't repeat a wallpaper.
-            let last = cx.global::<AppState>().last_wallpaper.as_deref();
+            let last = cx.global::<AppState>().history.last();
 
             match pick(&wallpapers, last, &mut fastrand::Rng::new()) {
                 Some(wallpaper) => apply_wallpaper(cx, &wallpaper.path),
