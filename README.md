@@ -57,8 +57,8 @@ xattr -dr com.apple.quarantine /Applications/Wallpicker.app
 | <kbd>Esc</kbd> or <kbd>Q</kbd> | Close the picker |
 | <kbd>⌘</kbd> <kbd>Q</kbd> | Quit Wallpicker |
 
-The menu bar icon has **Open Picker**, **Open Config**, **Reload Config**,
-**Launch at Login** and **Quit Wallpicker**.
+The menu bar icon has **Open Picker**, **Random Wallpaper**, **Recent Wallpapers**,
+**Open Config**, **Reload Config**, **Launch at Login** and **Quit Wallpicker**.
 
 ## Configure
 
@@ -85,9 +85,10 @@ hotkey = "ctrl+alt+cmd+w"
 | Config | `~/.config/wallpicker/config.toml` |
 | Thumbnail cache | `~/Library/Caches/wallpicker/` |
 | Logs | `~/Library/Logs/wallpicker/wallpicker.log` |
+| Recent wallpapers | `~/Library/Application Support/wallpicker/history.toml` |
 
 To uninstall, quit Wallpicker, turn off **Launch at Login** if you turned it on,
-delete `Wallpicker.app`, and remove the three locations above.
+delete `Wallpicker.app`, and remove the four locations above.
 
 ## Build from source
 

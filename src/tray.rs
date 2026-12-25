@@ -1,18 +1,19 @@
 use futures::stream::StreamExt;
 use global_hotkey::hotkey::HotKey;
 use gpui::{App, Global};
-use std::{collections::HashMap, sync::Arc};
+use std::{collections::HashMap, path::PathBuf, sync::Arc};
 use tray_icon::{
     Icon, TrayIcon, TrayIconBuilder,
     menu::{
-        CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem,
+        CheckMenuItem, Menu, MenuEvent, MenuId, MenuItem, PredefinedMenuItem, Submenu,
         accelerator::Accelerator,
     },
 };
 
 use crate::{
-    app::{random_wallpaper, reload, toggle_picker},
+    app::{apply_wallpaper, random_wallpaper, reload, toggle_picker},
     config::Config,
+    entities::AppState,
     platform::{launch_at_login, set_launch_at_login},
 };
 
@@ -20,6 +21,7 @@ use crate::{
 enum TrayAction {
     OpenPicker,
     RandomWallpaper,
+    ApplyRecent(PathBuf),
     OpenConfig,
     ReloadConfig,
     ToggleLaunchAtLogin,
@@ -34,21 +36,47 @@ struct Tray {
     menu: Menu,
     /// Only in `menu` while there is a problem to show
     problem: MenuItem,
+    recent: Submenu,
 }
 
 impl Global for Tray {}
 
+/// max length of text in the menu
+pub const MENU_TEXT_MAX: usize = 40;
+
+/// Shorten `text` in the menu item, and keep its `&`s.
+pub fn menu_text(text: &str) -> String {
+    let short = if text.chars().count() <= MENU_TEXT_MAX {
+        text.to_string()
+    } else {
+        text.chars().take(MENU_TEXT_MAX - 1).chain(['…']).collect()
+    };
+
+    // a single `&` marks a keyboard shortcut and isn't shown!
+    short.replace('&', "&&")
+}
+
 pub fn install(cx: &mut App) -> tray_icon::Result<()> {
     let open = MenuItem::new("Open Picker", true, None);
     let random = MenuItem::new("Random Wallpaper", true, None);
+    let recent = Submenu::new("Recent Wallpapers", false);
     let config = MenuItem::new("Open Config", true, None);
     let reload_config = MenuItem::new("Reload Config", true, None);
     let login = CheckMenuItem::new("Launch at Login", true, launch_at_login(), None);
     let sep = PredefinedMenuItem::separator();
     let quit = MenuItem::new("Quit Wallpicker", true, None);
 
-    let menu = Menu::with_items(&[&open, &random, &config, &reload_config, &login, &sep, &quit])
-        .expect("a new menu accepts new items");
+    let menu = Menu::with_items(&[
+        &open,
+        &random,
+        &recent,
+        &config,
+        &reload_config,
+        &login,
+        &sep,
+        &quit,
+    ])
+    .expect("a new menu accepts new items");
 
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu.clone()))
@@ -84,6 +112,7 @@ pub fn install(cx: &mut App) -> tray_icon::Result<()> {
         actions,
         menu,
         problem,
+        recent,
     });
 
     MenuEvent::set_event_handler(Some(Arc::new(move |e| {
@@ -113,6 +142,7 @@ fn handle_click(cx: &mut App, id: &MenuId) {
         TrayAction::RandomWallpaper => random_wallpaper(cx),
         TrayAction::OpenConfig => Config::open(),
         TrayAction::ReloadConfig => reload(cx),
+        TrayAction::ApplyRecent(p) => apply_wallpaper(cx, &p),
         TrayAction::ToggleLaunchAtLogin => toggle_launch_at_login(&tray.login),
         TrayAction::Quit => cx.quit(),
     }
@@ -165,7 +195,7 @@ pub fn set_problem(cx: &mut App, problem: Option<String>) {
 
     let result = match problem {
         Some(text) => {
-            tray.problem.set_text(format!("⚠️ {text}"));
+            tray.problem.set_text(format!("⚠️ {}", menu_text(&text)));
             if shown { Ok(()) } else { tray.menu.insert(&tray.problem, 0) }
         }
         None if shown => tray.menu.remove(&tray.problem),
@@ -174,5 +204,44 @@ pub fn set_problem(cx: &mut App, problem: Option<String>) {
 
     if let Err(e) = result {
         log::warn!("Could not update the problem in the menu: {e}");
+    }
+}
+
+/// Rebuild the recent wallpapers submenu from the history
+pub fn update_recent(cx: &mut App) {
+    if !cx.has_global::<Tray>() {
+        return;
+    }
+
+    // missing files stay in the history: their drive may only be unplugged
+    let paths: Vec<PathBuf> = cx
+        .global::<AppState>()
+        .history
+        .paths()
+        .iter()
+        .filter(|p| p.is_file())
+        .cloned()
+        .collect();
+
+    let tray = cx.global_mut::<Tray>();
+
+    while tray.recent.remove_at(0).is_some() {}
+
+    tray.actions
+        .retain(|_, action| !matches!(action, TrayAction::ApplyRecent(_)));
+
+    tray.recent.set_enabled(!paths.is_empty());
+
+    for path in paths {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let item = MenuItem::new(menu_text(&name), true, None);
+
+        if let Err(e) = tray.recent.append(&item) {
+            log::warn!("Could not add recent wallpaper to the menu: {e}");
+            continue;
+        }
+
+        tray.actions
+            .insert(item.id().clone(), TrayAction::ApplyRecent(path));
     }
 }

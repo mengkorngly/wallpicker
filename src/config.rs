@@ -123,27 +123,15 @@ impl std::fmt::Display for ConfigError {
 }
 
 impl ConfigError {
-    /// Max config error on the tray menu.
-    pub const SUMMARY_MAX: usize = 40;
-
-    /// One short line for a menu item
+    /// One short line for a menu item, without the details in the log.
     pub fn summary(&self) -> String {
         let detail = match self {
             Self::Parse(e) => e.message().lines().next().unwrap_or_default().to_string(),
-            Self::Invalid(msg) => msg.clone(),
+            Self::Invalid(msg) => msg.to_string(),
             Self::Io { .. } => return "Could not read config.toml".into(),
         };
 
-        let text = format!("Config: {detail}");
-
-        if text.chars().count() <= Self::SUMMARY_MAX {
-            return text;
-        }
-
-        text.chars()
-            .take(Self::SUMMARY_MAX - 1)
-            .chain(['…'])
-            .collect()
+        format!("Config: {detail}")
     }
 }
 
