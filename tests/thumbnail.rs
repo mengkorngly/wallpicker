@@ -172,6 +172,13 @@ fn nearest_selected_itself() {
 }
 
 #[test]
+fn nearest_skips_in_progress() {
+    let thumbs = [Thumb::Pending, Thumb::InProgress, Thumb::InProgress];
+
+    assert_eq!(nearest_pending(&thumbs, 2), Some(0));
+}
+
+#[test]
 fn nearest_skips_done() {
     let thumbs = [
         Thumb::Pending,

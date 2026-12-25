@@ -12,6 +12,8 @@ static COUNT: AtomicU64 = AtomicU64::new(0);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Thumb {
     Pending,
+    /// A worker is making it
+    InProgress,
     Ready(PathBuf),
     /// `sips` failed
     Failed,
