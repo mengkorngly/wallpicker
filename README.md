@@ -58,7 +58,8 @@ xattr -dr com.apple.quarantine /Applications/Wallpicker.app
 | <kbd>⌘</kbd> <kbd>Q</kbd> | Quit Wallpicker |
 
 The menu bar icon has **Open Picker**, **Random Wallpaper**, **Recent Wallpapers**,
-**Open Config**, **Reload Config**, **Launch at Login** and **Quit Wallpicker**.
+**Open Config**, **Reload Config**, **Open Logs**, **Launch at Login**,
+**About Wallpicker** and **Quit Wallpicker**.
 
 ## Configure
 
