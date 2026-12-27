@@ -14,7 +14,8 @@ use crate::{
     app::{apply_wallpaper, random_wallpaper, reload, toggle_picker},
     config::Config,
     entities::AppState,
-    platform::{launch_at_login, set_launch_at_login},
+    logging,
+    platform::{launch_at_login, set_launch_at_login, show_about},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +25,9 @@ enum TrayAction {
     ApplyRecent(PathBuf),
     OpenConfig,
     ReloadConfig,
+    OpenLogs,
     ToggleLaunchAtLogin,
+    About,
     Quit,
 }
 
@@ -65,6 +68,8 @@ pub fn install(cx: &mut App) -> tray_icon::Result<()> {
     let login = CheckMenuItem::new("Launch at Login", true, launch_at_login(), None);
     let sep = PredefinedMenuItem::separator();
     let quit = MenuItem::new("Quit Wallpicker", true, None);
+    let logs = MenuItem::new("Open Logs", true, None);
+    let about = MenuItem::new("About Wallpicker", true, None);
 
     let menu = Menu::with_items(&[
         &open,
@@ -72,8 +77,10 @@ pub fn install(cx: &mut App) -> tray_icon::Result<()> {
         &recent,
         &config,
         &reload_config,
+        &logs,
         &login,
         &sep,
+        &about,
         &quit,
     ])
     .expect("a new menu accepts new items");
@@ -93,6 +100,8 @@ pub fn install(cx: &mut App) -> tray_icon::Result<()> {
         (config.id(), TrayAction::OpenConfig),
         (problem.id(), TrayAction::OpenConfig),
         (login.id(), TrayAction::ToggleLaunchAtLogin),
+        (logs.id(), TrayAction::OpenLogs),
+        (about.id(), TrayAction::About),
         (reload_config.id(), TrayAction::ReloadConfig),
         (quit.id(), TrayAction::Quit),
     ];
@@ -144,8 +153,21 @@ fn handle_click(cx: &mut App, id: &MenuId) {
         TrayAction::ReloadConfig => reload(cx),
         TrayAction::ApplyRecent(p) => apply_wallpaper(cx, &p),
         TrayAction::ToggleLaunchAtLogin => toggle_launch_at_login(&tray.login),
+        TrayAction::OpenLogs => logging::open(),
+        TrayAction::About => about(cx),
         TrayAction::Quit => cx.quit(),
     }
+}
+
+fn about(cx: &App) {
+    // Without a Dock icon, the window would open behind the other apps.
+    cx.activate(true);
+
+    show_about(
+        "Wallpicker",
+        env!("CARGO_PKG_VERSION"),
+        env!("CARGO_PKG_REPOSITORY"),
+    );
 }
 
 fn toggle_launch_at_login(item: &CheckMenuItem) {

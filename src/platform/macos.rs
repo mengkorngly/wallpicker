@@ -1,8 +1,12 @@
-use objc2::MainThreadMarker;
+use objc2::{MainThreadMarker, runtime::AnyObject};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSScreen, NSView, NSWindowStyleMask, NSWorkspace,
+    NSAboutPanelOptionApplicationName, NSAboutPanelOptionApplicationVersion,
+    NSAboutPanelOptionCredits, NSAboutPanelOptionVersion, NSApplication,
+    NSApplicationActivationPolicy, NSLinkAttributeName, NSMutableParagraphStyle,
+    NSParagraphStyleAttributeName, NSScreen, NSTextAlignment, NSView, NSWindowStyleMask,
+    NSWorkspace,
 };
-use objc2_foundation::{NSDictionary, NSString, NSURL};
+use objc2_foundation::{NSAttributedString, NSDictionary, NSString, NSURL};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{io, path::Path};
@@ -88,4 +92,45 @@ pub fn hide_from_dock() {
 
     NSApplication::sharedApplication(mtm)
         .setActivationPolicy(NSApplicationActivationPolicy::Accessory);
+}
+
+/// Show the standard About window, with a clickable `link`
+pub fn show_about(name: &str, version: &str, link: &str) {
+    let mtm = MainThreadMarker::new().expect("show_about must run on the main thread!");
+
+    let link_text = NSString::from_str(link);
+    let url = NSURL::URLWithString(&link_text).expect("the About link is a valid URL");
+
+    let centered = NSMutableParagraphStyle::new();
+    centered.setAlignment(NSTextAlignment::Center);
+
+    // SAFETY: the keys are constants from AppKit.
+    let keys = unsafe { [NSLinkAttributeName, NSParagraphStyleAttributeName] };
+    let values: [&AnyObject; 2] = [&url, &centered];
+    let attributes = NSDictionary::from_slices(&keys, &values);
+
+    // SAFETY: a link takes an NSURL, a paragraph style an NSParagraphStyle
+    let credits = unsafe { NSAttributedString::new_with_attributes(&link_text, &attributes) };
+
+    // SAFETY: the keys are constants from AppKit.
+    let keys = unsafe {
+        [
+            NSAboutPanelOptionApplicationName,
+            NSAboutPanelOptionApplicationVersion,
+            NSAboutPanelOptionVersion,
+            NSAboutPanelOptionCredits,
+        ]
+    };
+    let name = NSString::from_str(name);
+    let version = NSString::from_str(version);
+
+    // Empty, or the build number is shown in brackets after the version.
+    let build = NSString::new();
+    let values: [&AnyObject; 4] = [&name, &version, &build, &credits];
+    let options = NSDictionary::from_slices(&keys, &values);
+
+    // SAFETY: the credits are an NSAttributedString, the others are NSString.
+    unsafe {
+        NSApplication::sharedApplication(mtm).orderFrontStandardAboutPanelWithOptions(&options);
+    };
 }

@@ -1,4 +1,4 @@
-use std::{env::home_dir, fs, io};
+use std::{env::home_dir, fs, io, path::PathBuf, process::Command};
 
 use log::LevelFilter;
 use simplelog::{
@@ -6,9 +6,7 @@ use simplelog::{
 };
 
 pub fn init() -> io::Result<()> {
-    let log_dir = home_dir()
-        .expect("Could not determine home directory!")
-        .join("Library/Logs/wallpicker");
+    let log_dir = log_dir();
 
     fs::create_dir_all(&log_dir)?;
 
@@ -51,4 +49,18 @@ pub fn init() -> io::Result<()> {
     }));
 
     Ok(())
+}
+
+/// Show the log folder in Finder
+pub fn open() {
+    if let Err(e) = Command::new("open").arg(log_dir()).spawn() {
+        log::error!("Could not open the logs: {e}");
+    }
+}
+
+/// Folder with the current and the previous log
+fn log_dir() -> PathBuf {
+    home_dir()
+        .expect("Could not determine home directory!")
+        .join("Library/Logs/wallpicker")
 }
