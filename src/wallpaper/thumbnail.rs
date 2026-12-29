@@ -1,9 +1,8 @@
 use std::collections::HashSet;
-use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
-use std::process::Command;
 use std::{fs, io, path::Path, time::UNIX_EPOCH};
 
+use crate::platform::make_thumbnail;
 use crate::wallpaper::model::Wallpaper;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -15,7 +14,7 @@ pub enum Thumb {
     /// A worker is making it
     InProgress,
     Ready(PathBuf),
-    /// `sips` failed
+    /// It could not be made
     Failed,
 }
 
@@ -47,7 +46,7 @@ pub fn cache_key(path: &Path) -> io::Result<String> {
         .as_nanos();
 
     let result = blake3::Hasher::new()
-        .update(path.as_os_str().as_bytes())
+        .update(path.as_os_str().as_encoded_bytes())
         .update(&nanos.to_le_bytes())
         .update(&metadata.len().to_le_bytes())
         .finalize()
@@ -83,18 +82,11 @@ pub fn ensure_thumbnail(
         n = COUNT.fetch_add(1, Ordering::Relaxed)
     ));
 
-    let output = Command::new("/usr/bin/sips")
-        .args(["-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z"])
-        .arg(size.max_px().to_string())
-        .arg(&wallpaper.path)
-        .arg("--out")
-        .arg(&temp)
-        .output()?;
-
-    if !output.status.success() || !temp.exists() {
+    if let Err(e) = make_thumbnail(&wallpaper.path, &temp, size.max_px()) {
+        // it may have been partly written
         let _ = fs::remove_file(&temp);
 
-        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
+        return Err(e);
     }
 
     fs::rename(&temp, &out)?;
