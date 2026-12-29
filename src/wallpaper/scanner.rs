@@ -4,16 +4,22 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use crate::wallpaper::model::{Wallpaper, WallpaperId};
+use crate::{
+    platform::is_package,
+    wallpaper::model::{Wallpaper, WallpaperId},
+};
 
 static EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "heic", "webp"];
 
+/// Find the images in `dirs` and their subfolders, sorted by name.
 pub fn scan(dirs: &[PathBuf]) -> Vec<Wallpaper> {
     let mut wallpapers: Vec<Wallpaper> = Vec::new();
     let mut seen: HashSet<WallpaperId> = HashSet::new();
 
-    for dir in dirs {
-        let entries = match fs::read_dir(dir) {
+    let mut folders = dirs.to_vec();
+
+    while let Some(dir) = folders.pop() {
+        let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
             Err(e) => {
                 log::warn!("Skipping {}: {e}", dir.display());
@@ -25,6 +31,15 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<Wallpaper> {
             if entry.file_name().to_string_lossy().starts_with('.') {
                 continue;
             }
+
+            // Links to folders are not followed, they could loop, or lead to the whole disk.
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                if !is_package(&entry.path()) {
+                    folders.push(entry.path());
+                }
+                continue;
+            }
+
             let Ok(canon) = fs::canonicalize(entry.path()) else {
                 continue;
             };
