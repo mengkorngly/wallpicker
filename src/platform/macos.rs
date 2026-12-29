@@ -6,7 +6,9 @@ use objc2_app_kit::{
     NSParagraphStyleAttributeName, NSScreen, NSTextAlignment, NSView, NSWindowStyleMask,
     NSWorkspace,
 };
-use objc2_foundation::{NSAttributedString, NSDictionary, NSString, NSURL};
+use objc2_foundation::{
+    NSAttributedString, NSDictionary, NSNumber, NSString, NSURL, NSURLIsPackageKey,
+};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::{io, path::Path, process::Command};
@@ -42,6 +44,24 @@ pub fn make_thumbnail(src: &Path, out: &Path, max_px: u32) -> io::Result<()> {
     }
 
     Ok(())
+}
+
+/// Whether Finder shows this folder as a single file, like an app or a Photos library
+pub fn is_package(folder: &Path) -> bool {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&folder.to_string_lossy()));
+    let mut value = None;
+
+    // SAFETY: the value of this key is an NSNumber, and that's checked below.
+    let result = unsafe { url.getResourceValue_forKey_error(&mut value, NSURLIsPackageKey) };
+
+    if let Err(e) = result {
+        log::warn!("Could not check {}: {e}", folder.display());
+        return false;
+    }
+
+    value
+        .and_then(|v| v.downcast::<NSNumber>().ok())
+        .is_some_and(|n| n.boolValue())
 }
 
 /// Whether macOS starts the app at login

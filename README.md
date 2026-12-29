@@ -74,8 +74,9 @@ folders = ["~/Pictures"]
 hotkey = "ctrl+alt+cmd+w"
 ```
 
-- **folders**: Wallpicker shows the JPEG, PNG, HEIC and WebP images directly
-  inside each folder. Subfolders are not scanned.
+- **folders**: Wallpicker shows the JPEG, PNG, HEIC and WebP images inside
+  each folder and its subfolders. Hidden folders, links to other folders, and
+  libraries such as the Photos library are skipped.
 - **hotkey**: modifiers `ctrl`, `alt`, `shift` and `cmd`, joined with `+`, then
   one key.
 

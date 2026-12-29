@@ -81,23 +81,6 @@ fn missing_folder() {
 }
 
 #[test]
-fn top_level_only() {
-    let dir = tempdir().unwrap();
-    let subdir = dir.path().join("subdir");
-    let other_subdir = dir.path().join("trip.jpg");
-
-    // NOTE: create sub-dirs inside the main dir
-    fs::create_dir(&subdir).unwrap();
-    fs::create_dir(other_subdir).unwrap();
-
-    // NOTE: create a file in the subdir and expect it to be ignored
-    File::create(subdir.join("should-ignore.png")).unwrap();
-
-    let result = scan(&[dir.path().into()]); // NOTE: scan the main dir only
-    assert_eq!(names(&result), Vec::<String>::new()); // NOTE: no files should be found
-}
-
-#[test]
 fn sort_results() {
     let dir = tempdir().unwrap();
     let inputs = ["b.jpg", "A.jpg", "C.jpg"];
@@ -109,6 +92,84 @@ fn sort_results() {
 
     let result = scan(&[dir.path().into()]);
     assert_eq!(names(&result), expected);
+}
+
+#[test]
+fn nested_folders() {
+    let dir = tempdir().unwrap();
+    // a folder may be named like an image
+    let deep = dir.path().join("sea").join("beach.jpg");
+
+    fs::create_dir_all(&deep).unwrap();
+    File::create(dir.path().join("a.png")).unwrap();
+    File::create(dir.path().join("sea").join("b.jpg")).unwrap();
+    File::create(deep.join("c.jpeg")).unwrap();
+
+    let result = scan(&[dir.path().into()]);
+    assert_eq!(names(&result), ["a.png", "b.jpg", "c.jpeg"]);
+}
+
+#[test]
+fn subfolders_also_listed() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("sub");
+
+    fs::create_dir_all(&sub).unwrap();
+    File::create(sub.join("a.png")).unwrap();
+
+    let result = scan(&[dir.path().into(), sub]);
+    assert_eq!(names(&result), ["a.png"]);
+}
+
+#[test]
+fn hidden_folder() {
+    let dir = tempdir().unwrap();
+    let hidden = dir.path().join(".cache");
+
+    fs::create_dir_all(&hidden).unwrap();
+    File::create(hidden.join("a.png")).unwrap();
+
+    let result = scan(&[dir.path().into()]);
+    assert_eq!(names(&result), Vec::<String>::new());
+}
+
+#[test]
+fn folder_loop() {
+    let dir = tempdir().unwrap();
+    let sub = dir.path().join("sub");
+
+    fs::create_dir_all(&sub).unwrap();
+    File::create(sub.join("a.png")).unwrap();
+    std::os::unix::fs::symlink(dir.path(), sub.join("loop")).unwrap();
+
+    let result = scan(&[dir.path().into()]);
+    assert_eq!(names(&result), ["a.png"]);
+}
+
+#[test]
+fn linked_subfolder_not_allowed() {
+    let dir = tempdir().unwrap();
+    let other = tempdir().unwrap();
+
+    File::create(other.path().join("a.png")).unwrap();
+    std::os::unix::fs::symlink(other.path(), dir.path().join("link")).unwrap();
+
+    let result = scan(&[dir.path().into()]);
+    assert_eq!(names(&result), Vec::<String>::new());
+}
+
+#[test]
+fn packages_are_skipped() {
+    let dir = tempdir().unwrap();
+
+    for pkg in ["Photos Library.photoslibrary", "Some.app"] {
+        let pkg = dir.path().join(pkg);
+        fs::create_dir(&pkg).unwrap();
+        File::create(pkg.join("a.png")).unwrap();
+    }
+
+    let result = scan(&[dir.path().into()]);
+    assert_eq!(names(&result), Vec::<String>::new());
 }
 
 /// TODO:
