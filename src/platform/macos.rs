@@ -9,7 +9,7 @@ use objc2_app_kit::{
 use objc2_foundation::{NSAttributedString, NSDictionary, NSString, NSURL};
 use objc2_service_management::{SMAppService, SMAppServiceStatus};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use std::{io, path::Path};
+use std::{io, path::Path, process::Command};
 
 pub fn set_wallpaper(path: &Path) -> io::Result<()> {
     let mtm = MainThreadMarker::new().expect("set_wallpaper must run on the main thread!");
@@ -23,6 +23,24 @@ pub fn set_wallpaper(path: &Path) -> io::Result<()> {
         unsafe { workspace.setDesktopImageURL_forScreen_options_error(&url, &screen, &options) }
             .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
     }
+    Ok(())
+}
+
+/// Write a JPEG of `src` to `out`, with its longest side `max_px` long.
+pub fn make_thumbnail(src: &Path, out: &Path, max_px: u32) -> io::Result<()> {
+    let output = Command::new("/usr/bin/sips")
+        .args(["-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z"])
+        .arg(max_px.to_string())
+        .arg(src)
+        .arg("--out")
+        .arg(out)
+        .output()?;
+
+    // Don't trust the exit code alone: the file must be there too.
+    if !output.status.success() || !out.exists() {
+        return Err(io::Error::other(String::from_utf8_lossy(&output.stderr)));
+    }
+
     Ok(())
 }
 
